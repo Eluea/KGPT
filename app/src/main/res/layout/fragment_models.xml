@@ -46,7 +46,7 @@
             android:clickable="true"
             android:focusable="true"
             app:cardBackgroundColor="?attr/colorSurfaceContainer"
-            app:cardCornerRadius="16dp"
+            app:cardCornerRadius="@dimen/radius_card_section"
             app:cardElevation="0dp"
             app:strokeColor="?attr/colorOutlineVariant"
             app:strokeWidth="1dp">
@@ -120,7 +120,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainer"
-            app:cardCornerRadius="16dp"
+            app:cardCornerRadius="@dimen/radius_card_section"
             app:cardElevation="0dp">
 
             <LinearLayout
@@ -191,7 +191,7 @@
             android:textColor="?attr/colorOnPrimary"
             android:textSize="16sp"
             app:backgroundTint="?attr/colorPrimary"
-            app:cornerRadius="12dp" />
+            app:cornerRadius="@dimen/radius_btn_in_sheet" />
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

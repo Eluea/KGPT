@@ -86,8 +86,6 @@ public class AppTriggerFragment extends Fragment implements AppTriggerAdapter.On
     }
 
     private void initViews(View view) {
-        view.findViewById(R.id.btn_back).setOnClickListener(v -> getParentFragmentManager().popBackStack());
-
         switchFeatureEnabled = view.findViewById(R.id.switch_feature_enabled);
         switchFeatureEnabled.setChecked(manager.isFeatureEnabled());
         switchFeatureEnabled.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -142,8 +140,7 @@ public class AppTriggerFragment extends Fragment implements AppTriggerAdapter.On
             if (getActivity() == null)
                 return;
             getActivity().runOnUiThread(() -> {
-                tvLoading.setVisibility(View.GONE);
-                rvApps.setVisibility(View.VISIBLE);
+                if (!isAdded() || !dialog.isShowing()) return;
 
                 InstalledAppsAdapter appsAdapter = new InstalledAppsAdapter(apps, manager, app -> {
                     dialog.dismiss();
@@ -151,6 +148,14 @@ public class AppTriggerFragment extends Fragment implements AppTriggerAdapter.On
                 });
                 rvApps.setAdapter(appsAdapter);
                 rvApps.setItemViewCacheSize(20);
+
+                // Size deterministically up to 340dp in a single outer sheet bounds transition
+                // so the sheet expands smoothly once loading completes without ConstraintLayout
+                // clamping or overlapping "Loading apps..." over row 1.
+                updateSelectAppsListHeight(rvApps, appsAdapter.getItemCount());
+                dialog.beginSmoothResizeTransition();
+                tvLoading.setVisibility(View.GONE);
+                rvApps.setVisibility(View.VISIBLE);
 
                 // Search functionality
                 etSearch.addTextChangedListener(new TextWatcher() {
@@ -161,6 +166,7 @@ public class AppTriggerFragment extends Fragment implements AppTriggerAdapter.On
                     @Override
                     public void onTextChanged(CharSequence s, int start, int before, int count) {
                         appsAdapter.setSearchQuery(s.toString());
+                        animateSelectAppsListHeight(dialog, rvApps, appsAdapter.getItemCount());
                     }
 
                     @Override
@@ -171,22 +177,56 @@ public class AppTriggerFragment extends Fragment implements AppTriggerAdapter.On
                 // Filter chip click handlers
                 chipAll.setOnClickListener(v -> {
                     appsAdapter.setFilter(InstalledAppsAdapter.FilterType.ALL);
+                    animateSelectAppsListHeight(dialog, rvApps, appsAdapter.getItemCount());
                     updateFilterChips(chipAll, chipUser, chipSystem, tvChipAll, tvChipUser, tvChipSystem, 0);
                 });
 
                 chipUser.setOnClickListener(v -> {
                     appsAdapter.setFilter(InstalledAppsAdapter.FilterType.USER);
+                    animateSelectAppsListHeight(dialog, rvApps, appsAdapter.getItemCount());
                     updateFilterChips(chipAll, chipUser, chipSystem, tvChipAll, tvChipUser, tvChipSystem, 1);
                 });
 
                 chipSystem.setOnClickListener(v -> {
                     appsAdapter.setFilter(InstalledAppsAdapter.FilterType.SYSTEM);
+                    animateSelectAppsListHeight(dialog, rvApps, appsAdapter.getItemCount());
                     updateFilterChips(chipAll, chipUser, chipSystem, tvChipAll, tvChipUser, tvChipSystem, 2);
                 });
             });
         }).start();
 
         dialog.show();
+    }
+
+    private void animateSelectAppsListHeight(@NonNull FloatingBottomSheet dialog,
+                                             @NonNull RecyclerView rvApps,
+                                             int itemCount) {
+        int nextHeight = computeSelectAppsListHeight(rvApps, itemCount);
+        ViewGroup.LayoutParams lp = rvApps.getLayoutParams();
+        if (lp != null && lp.height != nextHeight) {
+            dialog.beginSmoothResizeTransition();
+            lp.height = nextHeight;
+            rvApps.setLayoutParams(lp);
+        }
+    }
+
+    private int computeSelectAppsListHeight(@NonNull RecyclerView rvApps, int itemCount) {
+        float density = rvApps.getResources().getDisplayMetrics().density;
+        float fontScale = Math.max(1.0f, rvApps.getResources().getConfiguration().fontScale);
+        int maxPx = Math.round(340f * density);
+        int rowPx = Math.round(72f * density * fontScale);
+        if (itemCount <= 0) {
+            return Math.round(72f * density);
+        }
+        return Math.min(maxPx, itemCount * rowPx);
+    }
+
+    private void updateSelectAppsListHeight(@NonNull RecyclerView rvApps, int itemCount) {
+        ViewGroup.LayoutParams lp = rvApps.getLayoutParams();
+        if (lp != null) {
+            lp.height = computeSelectAppsListHeight(rvApps, itemCount);
+            rvApps.setLayoutParams(lp);
+        }
     }
 
     private void updateFilterChips(MaterialCardView chipAll, MaterialCardView chipUser,
@@ -208,34 +248,34 @@ public class AppTriggerFragment extends Fragment implements AppTriggerAdapter.On
         chipSystem.setCardBackgroundColor(surfaceVariant);
 
         tvChipAll.setTextColor(onSurfaceVariant);
-        tvChipAll.setTypeface(null, android.graphics.Typeface.NORMAL);
+        tn.eluea.kgpt.util.TypefaceHelper.setRegular(tvChipAll);
         tvChipUser.setTextColor(onSurfaceVariant);
-        tvChipUser.setTypeface(null, android.graphics.Typeface.NORMAL);
+        tn.eluea.kgpt.util.TypefaceHelper.setRegular(tvChipUser);
         tvChipSystem.setTextColor(onSurfaceVariant);
-        tvChipSystem.setTypeface(null, android.graphics.Typeface.NORMAL);
+        tn.eluea.kgpt.util.TypefaceHelper.setRegular(tvChipSystem);
 
         // Highlight selected chip
         switch (selected) {
             case 0:
                 chipAll.setCardBackgroundColor(primaryColor);
                 tvChipAll.setTextColor(onPrimaryColor);
-                tvChipAll.setTypeface(null, android.graphics.Typeface.BOLD);
+                tn.eluea.kgpt.util.TypefaceHelper.setBold(tvChipAll);
                 break;
             case 1:
                 chipUser.setCardBackgroundColor(primaryColor);
                 tvChipUser.setTextColor(onPrimaryColor);
-                tvChipUser.setTypeface(null, android.graphics.Typeface.BOLD);
+                tn.eluea.kgpt.util.TypefaceHelper.setBold(tvChipUser);
                 break;
             case 2:
                 chipSystem.setCardBackgroundColor(primaryColor);
                 tvChipSystem.setTextColor(onPrimaryColor);
-                tvChipSystem.setTypeface(null, android.graphics.Typeface.BOLD);
+                tn.eluea.kgpt.util.TypefaceHelper.setBold(tvChipSystem);
                 break;
         }
     }
 
     private void showTriggerEditDialog(InstalledApp app, AppTrigger existingTrigger) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext());
+        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext(), R.style.AlertDialogTheme);
         View view = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_edit_app_trigger, null);
         builder.setView(view);
 
@@ -268,13 +308,13 @@ public class AppTriggerFragment extends Fragment implements AppTriggerAdapter.On
 
         AlertDialog dialog = builder.create();
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawableResource(R.drawable.bg_dialog);
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         }
 
-        btnCancel.setOnClickListener(v -> dialog.dismiss());
+        btnCancel.setOnClickListener(v -> BottomSheetHelper.dismissDialog(dialog));
 
         btnDelete.setOnClickListener(v -> {
-            dialog.dismiss();
+            BottomSheetHelper.dismissDialog(dialog);
             showDeleteConfirmationBottomSheet(existingTrigger);
         });
 
@@ -297,7 +337,7 @@ public class AppTriggerFragment extends Fragment implements AppTriggerAdapter.On
                 manager.updateTrigger(existingTrigger);
             }
 
-            dialog.dismiss();
+            BottomSheetHelper.dismissDialog(dialog);
             loadData();
         });
 
@@ -308,7 +348,8 @@ public class AppTriggerFragment extends Fragment implements AppTriggerAdapter.On
     private void showDeleteConfirmationBottomSheet(AppTrigger trigger) {
         View view = LayoutInflater.from(requireContext()).inflate(R.layout.bottom_sheet_delete_app_trigger, null);
 
-        FloatingBottomSheet dialog = new FloatingBottomSheet(requireContext());
+        FloatingBottomSheet dialog = new FloatingBottomSheet(requireContext())
+                .setDestructiveDeleteMode(true);
         dialog.setContentView(view);
 
         ImageView ivAppIcon = view.findViewById(R.id.iv_app_icon);

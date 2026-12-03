@@ -16,7 +16,7 @@
     android:clickable="true"
     android:focusable="true"
     app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-    app:cardCornerRadius="14dp"
+    app:cardCornerRadius="@dimen/radius_card_item"
     app:cardElevation="0dp"
     app:rippleColor="?attr/colorControlHighlight"
     app:strokeColor="?attr/colorOutlineVariant"
@@ -35,7 +35,7 @@
         <com.google.android.material.card.MaterialCardView
             android:layout_width="112dp"
             android:layout_height="63dp"
-            app:cardCornerRadius="10dp"
+            app:cardCornerRadius="@dimen/radius_card_compact"
             app:cardElevation="0dp"
             app:strokeWidth="0dp">
 
@@ -129,7 +129,7 @@
             android:insetRight="0dp"
             android:insetBottom="0dp"
             android:padding="0dp"
-            app:cornerRadius="19dp"
+            app:cornerRadius="@dimen/radius_btn_in_item"
             app:icon="@drawable/ic_download_filled"
             app:iconGravity="textStart"
             app:iconPadding="0dp"

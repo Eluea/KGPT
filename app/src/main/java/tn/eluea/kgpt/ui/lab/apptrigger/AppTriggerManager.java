@@ -46,7 +46,8 @@ public class AppTriggerManager {
 
     private final Context context;
     private final ConfigClient configClient;
-    private List<AppTrigger> appTriggers;
+    private volatile List<AppTrigger> appTriggers = Collections.emptyList();
+    private volatile boolean featureEnabled = true;
 
     private static AppTriggerManager instance;
 
@@ -61,38 +62,42 @@ public class AppTriggerManager {
             Log.d(TAG, "Config changed for app_triggers via ContentProvider, reloading...");
             loadTriggers();
         });
+        configClient.registerListener(PREF_APP_TRIGGERS_ENABLED, (key, newValue) -> {
+            loadFeatureEnabled();
+        });
 
         Log.d(TAG, "AppTriggerManager initialized with " + appTriggers.size() + " triggers");
-        Log.d(TAG, "XSharedPreferences available: " + XposedConfigReader.isAvailable());
+        Log.d(TAG, XposedConfigReader.getDebugInfo());
     }
 
     public static AppTriggerManager getInstance() {
         return instance;
     }
 
+    private void loadFeatureEnabled() {
+        if (XposedConfigReader.isAvailable()) {
+            featureEnabled = XposedConfigReader.getBoolean(PREF_APP_TRIGGERS_ENABLED, true);
+        } else {
+            featureEnabled = configClient.getBoolean(PREF_APP_TRIGGERS_ENABLED, true);
+        }
+    }
+
     private void loadTriggers() {
+        loadFeatureEnabled();
         String encoded = null;
 
-        // Try XSharedPreferences first (works in both app and Xposed module)
-        if (XposedConfigReader.isAvailable()) {
+        // Try XposedConfigReader / RemotePreferences first in hooked processes
+        if (!"tn.eluea.kgpt".equals(context.getPackageName()) && XposedConfigReader.isAvailable()) {
             encoded = XposedConfigReader.getString(PREF_APP_TRIGGERS, null);
-            Log.d(TAG, "loadTriggers() from XSharedPreferences: "
-                    + (encoded != null ? encoded.length() + " chars" : "null"));
         }
 
-        // Fallback to ConfigClient (ContentProvider)
+        // Authoritative ConfigClient read
         if (encoded == null) {
             encoded = configClient.getString(PREF_APP_TRIGGERS, null);
-            Log.d(TAG, "loadTriggers() from ConfigClient: " + (encoded != null ? encoded.length() + " chars" : "null"));
         }
 
         appTriggers = AppTrigger.decode(encoded);
-        Log.d(TAG, "loadTriggers() - loaded " + appTriggers.size() + " triggers");
-
-        // Log debug info
-        if (appTriggers.isEmpty()) {
-            Log.d(TAG, XposedConfigReader.getDebugInfo());
-        }
+        Log.d(TAG, "loadTriggers() - loaded " + appTriggers.size() + " triggers (enabled=" + featureEnabled + ")");
     }
 
     public void reloadTriggers() {
@@ -116,7 +121,9 @@ public class AppTriggerManager {
     }
 
     public List<AppTrigger> getAppTriggers() {
-        loadTriggers();
+        if ("tn.eluea.kgpt".equals(context.getPackageName())) {
+            loadTriggers();
+        }
         return appTriggers;
     }
 
@@ -146,25 +153,16 @@ public class AppTriggerManager {
     }
 
     public boolean isFeatureEnabled() {
-        // Try XSharedPreferences first
-        if (XposedConfigReader.isAvailable()) {
-            boolean enabled = XposedConfigReader.getBoolean(PREF_APP_TRIGGERS_ENABLED, true);
-            Log.d(TAG, "isFeatureEnabled() from XSharedPreferences = " + enabled);
-            return enabled;
+        if ("tn.eluea.kgpt".equals(context.getPackageName())) {
+            loadFeatureEnabled();
         }
-
-        // Fallback to ConfigClient
-        configClient.clearCache();
-        boolean enabled = configClient.getBoolean(PREF_APP_TRIGGERS_ENABLED, true);
-        Log.d(TAG, "isFeatureEnabled() from ConfigClient = " + enabled);
-        return enabled;
+        return featureEnabled;
     }
 
     public void setFeatureEnabled(boolean enabled) {
+        featureEnabled = enabled;
         configClient.putBoolean(PREF_APP_TRIGGERS_ENABLED, enabled);
         Log.d(TAG, "setFeatureEnabled(" + enabled + ")");
-
-        // Removed unreliable Thread.sleep
     }
 
     public AppTrigger findByTrigger(String triggerText) {

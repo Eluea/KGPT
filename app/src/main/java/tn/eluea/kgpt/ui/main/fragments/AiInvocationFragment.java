@@ -119,7 +119,8 @@ public class AiInvocationFragment extends Fragment {
             }
         });
 
-        // Initialize state for tabs
+        // Initialize state for tabs & attach Motion blur/spring tab transition
+        tn.eluea.kgpt.util.MotionBlurTransitionHelper.attachToViewPager(viewPager, tabLayout);
         tabLayout.post(() -> {
             for (int i = 0; i < tabLayout.getTabCount(); i++) {
                 TabLayout.Tab tab = tabLayout.getTabAt(i);
@@ -171,19 +172,45 @@ public class AiInvocationFragment extends Fragment {
                 }
             });
         } else {
-            activity.setDockAction(getString(R.string.dock_how_to_use), R.drawable.ic_info_circle_filled, v -> {
-                if (patternsFragment != null && patternsFragment.isAdded()) {
-                    patternsFragment.showHowToUse();
-                }
-            });
+            activity.setDockAction(getString(R.string.dock_how_to_use), R.drawable.ic_info_circle_filled, v -> showInfoBottomSheet());
         }
     }
 
+    @Nullable
+    private InvocationPatternsFragment findPatternsFragment() {
+        if (patternsFragment != null && patternsFragment.isAdded()) {
+            return patternsFragment;
+        }
+        for (Fragment child : getChildFragmentManager().getFragments()) {
+            if (child instanceof InvocationPatternsFragment && child.isAdded()) {
+                patternsFragment = (InvocationPatternsFragment) child;
+                return patternsFragment;
+            }
+        }
+        return null;
+    }
+
     private void showInfoBottomSheet() {
-        if (patternsFragment != null) {
-            patternsFragment.showHowToUse();
-        } else {
-            // Fallback if needed
+        InvocationPatternsFragment target = findPatternsFragment();
+        if (target != null) {
+            target.showHowToUse();
+        } else if (viewPager != null) {
+            viewPager.setCurrentItem(1, true);
+            viewPager.post(() -> {
+                if (!isAdded()) return;
+                InvocationPatternsFragment attached = findPatternsFragment();
+                if (attached != null) {
+                    attached.showHowToUse();
+                } else {
+                    viewPager.postDelayed(() -> {
+                        if (!isAdded()) return;
+                        InvocationPatternsFragment delayed = findPatternsFragment();
+                        if (delayed != null) {
+                            delayed.showHowToUse();
+                        }
+                    }, 120L);
+                }
+            });
         }
     }
 }

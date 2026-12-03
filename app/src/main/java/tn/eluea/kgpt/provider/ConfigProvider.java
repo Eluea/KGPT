@@ -122,6 +122,26 @@ public class ConfigProvider extends ContentProvider {
                 mPrefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
             }
             mIsDeviceProtected = false;
+
+            // Migrate any activation heartbeat captured during Direct Boot into credential storage
+            try {
+                Context deviceContext = context.createDeviceProtectedStorageContext();
+                SharedPreferences dpPrefs = deviceContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+                String dpHb = dpPrefs.getString("module_activation_heartbeat", null);
+                if (dpHb != null && mPrefs != null) {
+                    String curHb = mPrefs.getString("module_activation_heartbeat", null);
+                    long dpTs = Long.parseLong(dpHb.trim());
+                    long curTs = curHb != null ? Long.parseLong(curHb.trim()) : 0L;
+                    if (dpTs > curTs) {
+                        mPrefs.edit()
+                                .putString("module_activation_heartbeat", dpHb)
+                                .putString("module_activation_process", dpPrefs.getString("module_activation_process", ""))
+                                .commit();
+                    }
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Direct Boot heartbeat migration skipped: " + e.getMessage());
+            }
         }
 
         if (mPrefs != null) {
@@ -158,15 +178,27 @@ public class ConfigProvider extends ContentProvider {
         if (prefs == null)
             return null;
 
+        int callingUid = android.os.Binder.getCallingUid();
+        boolean isAuthorized = tn.eluea.kgpt.security.CallerSecurityValidator
+                .isAuthorizedHookedCaller(getContext(), callingUid);
+
         MatrixCursor cursor = new MatrixCursor(new String[] { COLUMN_KEY, COLUMN_VALUE, COLUMN_TYPE });
 
         switch (sUriMatcher.match(uri)) {
             case CONFIG_KEY:
                 String key = uri.getLastPathSegment();
+                if (!isAuthorized && tn.eluea.kgpt.security.CallerSecurityValidator.isSensitiveConfigKey(key)) {
+                    Log.w(TAG, "Blocked unauthorized sensitive key read from uid=" + callingUid + " for key=" + key);
+                    return cursor;
+                }
                 addRowForKey(cursor, key, prefs);
                 break;
 
             case CONFIG_ALL:
+                if (!isAuthorized) {
+                    Log.w(TAG, "Blocked unauthorized bulk config dump from uid=" + callingUid);
+                    return cursor;
+                }
                 for (String k : prefs.getAll().keySet()) {
                     addRowForKey(cursor, k, prefs);
                 }
@@ -212,6 +244,15 @@ public class ConfigProvider extends ContentProvider {
 
         if (key == null || value == null)
             return null;
+
+        int callingUid = android.os.Binder.getCallingUid();
+        if (!tn.eluea.kgpt.security.CallerSecurityValidator.isSelfOrSystem(callingUid)) {
+            if (!tn.eluea.kgpt.security.CallerSecurityValidator.isAllowedExternalWriteKey(key)
+                    || !tn.eluea.kgpt.security.CallerSecurityValidator.isAuthorizedHookedCaller(getContext(), callingUid)) {
+                Log.w(TAG, "Blocked external config write from uid=" + callingUid + " for key=" + key);
+                return null;
+            }
+        }
 
         SharedPreferences.Editor editor = prefs.edit();
 
@@ -298,6 +339,11 @@ public class ConfigProvider extends ContentProvider {
     @Override
     public int delete(@NonNull Uri uri, @Nullable String selection,
             @Nullable String[] selectionArgs) {
+        int callingUid = android.os.Binder.getCallingUid();
+        if (!tn.eluea.kgpt.security.CallerSecurityValidator.isSelfOrSystem(callingUid)) {
+            Log.w(TAG, "Blocked external config delete from uid=" + callingUid);
+            return 0;
+        }
         if (sUriMatcher.match(uri) == CONFIG_KEY) {
             String key = uri.getLastPathSegment();
             SharedPreferences prefs = getPrefs();

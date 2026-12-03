@@ -43,6 +43,8 @@ public class KGPTBrain implements InputEventListener, DialogDismissListener {
 
     private final android.os.Handler mConfigHandler;
     private final android.os.HandlerThread mConfigHandlerThread;
+    private android.content.SharedPreferences mRemotePrefs = null;
+    private android.content.SharedPreferences.OnSharedPreferenceChangeListener mRemotePrefListener = null;
 
     // Decomposed Components
     private final AiResponseManager aiResponseManager;
@@ -82,6 +84,7 @@ public class KGPTBrain implements InputEventListener, DialogDismissListener {
         mAIController = locator.getGenerativeAIController();
         mCommandManager = locator.getCommandManager();
         mTextParser = locator.getTextParser();
+        mTextParser.setContext(context);
         mSPUpdater = locator.getSpUpdater();
 
         // Use singletons from locator
@@ -95,8 +98,10 @@ public class KGPTBrain implements InputEventListener, DialogDismissListener {
         // Initialize Selection Handler for Text Actions
         mSelectionHandler = new SelectionHandler(context, this::onTextActionRequested);
 
-        // Load inline ask prefix from config
+        // Load inline ask prefix and text window size from config
         loadInlineAskPrefix();
+        loadTextWindowSize();
+        registerRemotePreferencePushListener();
 
         tn.eluea.kgpt.util.Logger.log("KGPTBrain initialized (Refactored)");
         tn.eluea.kgpt.util.Logger.log("XSharedPreferences available: " + XposedConfigReader.isAvailable());
@@ -113,6 +118,48 @@ public class KGPTBrain implements InputEventListener, DialogDismissListener {
     }
 
     /**
+     * Refresh the bounded text window size off the per-keystroke hot path.
+     */
+    private void loadTextWindowSize() {
+        try {
+            int windowChars = IMSController.DEFAULT_TEXT_WINDOW_CHARS;
+            if (SPManager.isReady()) {
+                windowChars = SPManager.getInstance().getConfigClient()
+                        .getInt("text_window_chars", IMSController.DEFAULT_TEXT_WINDOW_CHARS);
+            } else {
+                windowChars = XposedConfigReader.getInt("text_window_chars",
+                        IMSController.DEFAULT_TEXT_WINDOW_CHARS);
+            }
+            IMSController.getInstance().setTextWindowChars(windowChars);
+        } catch (Exception e) {
+            tn.eluea.kgpt.util.Logger.log(e);
+        }
+    }
+
+    /**
+     * Subscribes directly to API 102 RemotePreferences push notifications so config
+     * edits made in the KGPT app propagate immediately without waiting for the
+     * fallback polling interval.
+     */
+    private void registerRemotePreferencePushListener() {
+        try {
+            MainHook hook = MainHook.getInstance();
+            if (hook == null) return;
+            mRemotePrefs = hook.getRemotePreferences("kgpt_config");
+            if (mRemotePrefs == null) return;
+            mRemotePrefListener = (sharedPreferences, key) -> {
+                mConfigHandler.post(() -> {
+                    lastConfigReload = 0; // force immediate refresh pass
+                    reloadConfigIfNeeded();
+                });
+            };
+            mRemotePrefs.registerOnSharedPreferenceChangeListener(mRemotePrefListener);
+        } catch (Throwable t) {
+            tn.eluea.kgpt.util.Logger.log("RemotePreferences push listener unavailable: " + t.getMessage());
+        }
+    }
+
+    /**
      * Periodically reload config from XSharedPreferences to pick up changes
      */
     private void reloadConfigIfNeeded() {
@@ -125,8 +172,9 @@ public class KGPTBrain implements InputEventListener, DialogDismissListener {
             if (mAppTriggerManager != null) {
                 mAppTriggerManager.reloadTriggers();
             }
-            // Reload inline ask prefix
+            // Reload inline ask prefix and text window size
             loadInlineAskPrefix();
+            loadTextWindowSize();
 
             // Rebuild parser/command state when the stored payloads change.
             // Without this, a hooked process that started with a stale or
@@ -138,6 +186,7 @@ public class KGPTBrain implements InputEventListener, DialogDismissListener {
                 if (lastCommandsRaw == null || !lastCommandsRaw.equals(commandsRaw)) {
                     lastCommandsRaw = commandsRaw;
                     mCommandManager.reloadCommands();
+                    mTextParser.reloadCommands();
                     tn.eluea.kgpt.util.Logger.log("Commands reloaded from periodic refresh");
                 }
 
@@ -164,8 +213,28 @@ public class KGPTBrain implements InputEventListener, DialogDismissListener {
 
         IMSController imsController = UiInteractor.getInstance().getIMSController();
         ParseResult result = mTextParser.parse(text, cursor);
+        int windowEnd = Math.min(cursor, text.length());
+        if (result == null && windowEnd > 0) {
+            int strippedEnd = stripTrailingInvisibleBidiIndex(text, windowEnd);
+            if (strippedEnd < windowEnd) {
+                ParseResult bidiResult = mTextParser.parse(text.substring(0, strippedEnd), strippedEnd);
+                if (bidiResult instanceof tn.eluea.kgpt.text.parse.result.VisionParseResult
+                        && bidiResult.indexEnd == strippedEnd) {
+                    result = new tn.eluea.kgpt.text.parse.result.VisionParseResult(
+                            bidiResult.groups,
+                            bidiResult.indexStart,
+                            windowEnd,
+                            ((tn.eluea.kgpt.text.parse.result.VisionParseResult) bidiResult).type,
+                            ((tn.eluea.kgpt.text.parse.result.VisionParseResult) bidiResult).prompt
+                    );
+                }
+            }
+        }
         if (result != null) {
-            if (result.indexEnd == cursor) {
+            // cursor is absolute in the full field while text is a bounded window
+            // before the cursor; compare against the end of the window so triggers
+            // keep working when field length exceeds the window size.
+            if (result.indexEnd == windowEnd) {
                 int deleteCount = result.indexEnd - result.indexStart;
 
                 imsController.stopNotifyInput();
@@ -175,6 +244,21 @@ public class KGPTBrain implements InputEventListener, DialogDismissListener {
                 processParsedText(text, result);
             }
         }
+    }
+
+    private static int stripTrailingInvisibleBidiIndex(String text, int end) {
+        int i = end;
+        while (i > 0) {
+            char c = text.charAt(i - 1);
+            if (c == '\u200E' || c == '\u200F' || c == '\u200C' || c == '\u200D'
+                    || c == '\uFEFF' || (c >= '\u202A' && c <= '\u202E')
+                    || (c >= '\u2066' && c <= '\u2069')) {
+                i--;
+            } else {
+                break;
+            }
+        }
+        return i;
     }
 
     public void processParsedText(String text, ParseResult parseResult) {
@@ -235,6 +319,17 @@ public class KGPTBrain implements InputEventListener, DialogDismissListener {
         // Clean up selection handler
         if (mSelectionHandler != null) {
             mSelectionHandler.destroy();
+        }
+
+        // Unregister API 102 RemotePreferences push listener
+        if (mRemotePrefs != null && mRemotePrefListener != null) {
+            try {
+                mRemotePrefs.unregisterOnSharedPreferenceChangeListener(mRemotePrefListener);
+            } catch (Throwable t) {
+                tn.eluea.kgpt.util.Logger.log("RemotePreferences listener unregister warning: " + t.getMessage());
+            }
+            mRemotePrefListener = null;
+            mRemotePrefs = null;
         }
 
         // Stop the config handler thread

@@ -23,6 +23,12 @@ public interface ParseResultFactory {
                 return new WebSearchParseResultFactory();
             case MediaDownloader:
                 return new MediaDownloaderParseResultFactory();
+            case VisionFull:
+                return new VisionParseResultFactory(PatternType.VisionFull);
+            case VisionCrop:
+                return new VisionParseResultFactory(PatternType.VisionCrop);
+            case VisionGallery:
+                return new VisionParseResultFactory(PatternType.VisionGallery);
             case FormatBold:
                 return new FormatParseResultFactory(ConversionMethod.BOLD);
             case FormatItalic:

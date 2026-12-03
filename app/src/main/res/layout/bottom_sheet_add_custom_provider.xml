@@ -167,7 +167,7 @@
                             android:text="Ollama (Local)"
                             android:textAllCaps="false"
                             android:textSize="12sp"
-                            app:cornerRadius="10dp" />
+                            app:cornerRadius="@dimen/radius_btn_in_nested" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_tpl_lmstudio"
@@ -178,7 +178,7 @@
                             android:text="LM Studio"
                             android:textAllCaps="false"
                             android:textSize="12sp"
-                            app:cornerRadius="10dp" />
+                            app:cornerRadius="@dimen/radius_btn_in_nested" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_tpl_together"
@@ -189,7 +189,7 @@
                             android:text="Together AI"
                             android:textAllCaps="false"
                             android:textSize="12sp"
-                            app:cornerRadius="10dp" />
+                            app:cornerRadius="@dimen/radius_btn_in_nested" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_tpl_vllm"
@@ -200,7 +200,7 @@
                             android:text="vLLM / Local"
                             android:textAllCaps="false"
                             android:textSize="12sp"
-                            app:cornerRadius="10dp" />
+                            app:cornerRadius="@dimen/radius_btn_in_nested" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_tpl_deepinfra"
@@ -210,7 +210,7 @@
                             android:text="DeepInfra"
                             android:textAllCaps="false"
                             android:textSize="12sp"
-                            app:cornerRadius="10dp" />
+                            app:cornerRadius="@dimen/radius_btn_in_nested" />
                     </LinearLayout>
                 </HorizontalScrollView>
 
@@ -222,10 +222,10 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:hint="@string/hint_provider_name"
-                    app:boxCornerRadiusBottomEnd="12dp"
-                    app:boxCornerRadiusBottomStart="12dp"
-                    app:boxCornerRadiusTopEnd="12dp"
-                    app:boxCornerRadiusTopStart="12dp">
+                    app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_sheet"
+                    app:boxCornerRadiusBottomStart="@dimen/radius_input_in_sheet"
+                    app:boxCornerRadiusTopEnd="@dimen/radius_input_in_sheet"
+                    app:boxCornerRadiusTopStart="@dimen/radius_input_in_sheet">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/et_provider_name"
@@ -244,10 +244,10 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:hint="@string/hint_base_url"
-                    app:boxCornerRadiusBottomEnd="12dp"
-                    app:boxCornerRadiusBottomStart="12dp"
-                    app:boxCornerRadiusTopEnd="12dp"
-                    app:boxCornerRadiusTopStart="12dp"
+                    app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_sheet"
+                    app:boxCornerRadiusBottomStart="@dimen/radius_input_in_sheet"
+                    app:boxCornerRadiusTopEnd="@dimen/radius_input_in_sheet"
+                    app:boxCornerRadiusTopStart="@dimen/radius_input_in_sheet"
                     app:helperText="e.g. http://192.168.1.100:11434/v1 or https://api.together.xyz/v1">
 
                     <com.google.android.material.textfield.TextInputEditText
@@ -267,10 +267,10 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:hint="@string/hint_chat_endpoint"
-                    app:boxCornerRadiusBottomEnd="12dp"
-                    app:boxCornerRadiusBottomStart="12dp"
-                    app:boxCornerRadiusTopEnd="12dp"
-                    app:boxCornerRadiusTopStart="12dp"
+                    app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_sheet"
+                    app:boxCornerRadiusBottomStart="@dimen/radius_input_in_sheet"
+                    app:boxCornerRadiusTopEnd="@dimen/radius_input_in_sheet"
+                    app:boxCornerRadiusTopStart="@dimen/radius_input_in_sheet"
                     app:helperText="Default: /chat/completions">
 
                     <com.google.android.material.textfield.TextInputEditText
@@ -308,10 +308,10 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:hint="@string/hint_add_model_name"
-                        app:boxCornerRadiusBottomEnd="12dp"
-                        app:boxCornerRadiusBottomStart="12dp"
-                        app:boxCornerRadiusTopEnd="12dp"
-                        app:boxCornerRadiusTopStart="12dp">
+                        app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_sheet"
+                        app:boxCornerRadiusBottomStart="@dimen/radius_input_in_sheet"
+                        app:boxCornerRadiusTopEnd="@dimen/radius_input_in_sheet"
+                        app:boxCornerRadiusTopStart="@dimen/radius_input_in_sheet">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/et_add_model"
@@ -331,7 +331,7 @@
                         android:clickable="true"
                         android:focusable="true"
                         app:cardBackgroundColor="?attr/colorPrimary"
-                        app:cardCornerRadius="14dp"
+                        app:cardCornerRadius="@dimen/radius_card_in_sheet"
                         app:cardElevation="0dp"
                         app:strokeWidth="0dp">
 
@@ -361,10 +361,10 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:hint="@string/hint_default_model"
-                    app:boxCornerRadiusBottomEnd="12dp"
-                    app:boxCornerRadiusBottomStart="12dp"
-                    app:boxCornerRadiusTopEnd="12dp"
-                    app:boxCornerRadiusTopStart="12dp">
+                    app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_sheet"
+                    app:boxCornerRadiusBottomStart="@dimen/radius_input_in_sheet"
+                    app:boxCornerRadiusTopEnd="@dimen/radius_input_in_sheet"
+                    app:boxCornerRadiusTopStart="@dimen/radius_input_in_sheet">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/et_default_model"
@@ -401,7 +401,7 @@
                         android:layout_marginBottom="6dp"
                         android:clickable="true"
                         android:focusable="true"
-                        app:cardCornerRadius="12dp"
+                        app:cardCornerRadius="@dimen/radius_card_in_card"
                         app:cardElevation="0dp"
                         app:strokeWidth="0dp"
                         app:cardBackgroundColor="?attr/colorPrimaryContainer">
@@ -458,7 +458,7 @@
                         android:layout_marginBottom="6dp"
                         android:clickable="true"
                         android:focusable="true"
-                        app:cardCornerRadius="12dp"
+                        app:cardCornerRadius="@dimen/radius_card_in_card"
                         app:cardElevation="0dp"
                         app:strokeWidth="1dp"
                         app:strokeColor="?attr/colorOutlineVariant"
@@ -528,10 +528,10 @@
                                     android:layout_weight="1"
                                     android:hint="Header Name"
                                     app:boxBackgroundColor="?attr/colorSurfaceContainerHigh"
-                                    app:boxCornerRadiusBottomEnd="10dp"
-                                    app:boxCornerRadiusBottomStart="10dp"
-                                    app:boxCornerRadiusTopEnd="10dp"
-                                    app:boxCornerRadiusTopStart="10dp"
+                                    app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_nested"
+                                    app:boxCornerRadiusBottomStart="@dimen/radius_input_in_nested"
+                                    app:boxCornerRadiusTopEnd="@dimen/radius_input_in_nested"
+                                    app:boxCornerRadiusTopStart="@dimen/radius_input_in_nested"
                                     app:strokeWidth="0dp">
 
                                     <com.google.android.material.textfield.TextInputEditText
@@ -552,10 +552,10 @@
                                     android:layout_weight="1"
                                     android:hint="Prefix (e.g. Bearer )"
                                     app:boxBackgroundColor="?attr/colorSurfaceContainerHigh"
-                                    app:boxCornerRadiusBottomEnd="10dp"
-                                    app:boxCornerRadiusBottomStart="10dp"
-                                    app:boxCornerRadiusTopEnd="10dp"
-                                    app:boxCornerRadiusTopStart="10dp"
+                                    app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_nested"
+                                    app:boxCornerRadiusBottomStart="@dimen/radius_input_in_nested"
+                                    app:boxCornerRadiusTopEnd="@dimen/radius_input_in_nested"
+                                    app:boxCornerRadiusTopStart="@dimen/radius_input_in_nested"
                                     app:strokeWidth="0dp">
 
                                     <com.google.android.material.textfield.TextInputEditText
@@ -577,7 +577,7 @@
                         android:layout_marginBottom="6dp"
                         android:clickable="true"
                         android:focusable="true"
-                        app:cardCornerRadius="12dp"
+                        app:cardCornerRadius="@dimen/radius_card_in_card"
                         app:cardElevation="0dp"
                         app:strokeWidth="1dp"
                         app:strokeColor="?attr/colorOutlineVariant"
@@ -646,10 +646,10 @@
                                     android:layout_height="wrap_content"
                                     android:hint="Parameter Name (e.g. key)"
                                     app:boxBackgroundColor="?attr/colorSurfaceContainerHigh"
-                                    app:boxCornerRadiusBottomEnd="10dp"
-                                    app:boxCornerRadiusBottomStart="10dp"
-                                    app:boxCornerRadiusTopEnd="10dp"
-                                    app:boxCornerRadiusTopStart="10dp"
+                                    app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_nested"
+                                    app:boxCornerRadiusBottomStart="@dimen/radius_input_in_nested"
+                                    app:boxCornerRadiusTopEnd="@dimen/radius_input_in_nested"
+                                    app:boxCornerRadiusTopStart="@dimen/radius_input_in_nested"
                                     app:strokeWidth="0dp">
 
                                     <com.google.android.material.textfield.TextInputEditText
@@ -672,7 +672,7 @@
                         android:layout_marginBottom="6dp"
                         android:clickable="true"
                         android:focusable="true"
-                        app:cardCornerRadius="12dp"
+                        app:cardCornerRadius="@dimen/radius_card_in_card"
                         app:cardElevation="0dp"
                         app:strokeWidth="1dp"
                         app:strokeColor="?attr/colorOutlineVariant"
@@ -736,10 +736,10 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="@string/hint_api_key_optional"
-                        app:boxCornerRadiusBottomEnd="12dp"
-                        app:boxCornerRadiusBottomStart="12dp"
-                        app:boxCornerRadiusTopEnd="12dp"
-                        app:boxCornerRadiusTopStart="12dp">
+                        app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_sheet"
+                        app:boxCornerRadiusBottomStart="@dimen/radius_input_in_sheet"
+                        app:boxCornerRadiusTopEnd="@dimen/radius_input_in_sheet"
+                        app:boxCornerRadiusTopStart="@dimen/radius_input_in_sheet">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/et_api_key"
@@ -752,12 +752,14 @@
 
                     <com.airbnb.lottie.LottieAnimationView
                         android:id="@+id/lottie_eye_toggle"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:padding="10dp"
                         android:layout_gravity="end|center_vertical"
-                        android:layout_marginEnd="14dp"
+                        android:layout_marginEnd="4dp"
                         android:clickable="true"
                         android:focusable="true"
+                        android:contentDescription="@string/cd_toggle_password"
                         app:lottie_autoPlay="false"
                         app:lottie_fileName="lottie/system-solid-69-eye-morph-close.json"
                         app:lottie_loop="false" />
@@ -779,7 +781,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-                    app:cardCornerRadius="12dp"
+                    app:cardCornerRadius="@dimen/radius_card_in_card"
                     app:cardElevation="0dp"
                     app:strokeWidth="0dp">
 
@@ -834,10 +836,10 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:hint="Max Tokens"
-                        app:boxCornerRadiusBottomEnd="10dp"
-                        app:boxCornerRadiusBottomStart="10dp"
-                        app:boxCornerRadiusTopEnd="10dp"
-                        app:boxCornerRadiusTopStart="10dp">
+                        app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_nested"
+                        app:boxCornerRadiusBottomStart="@dimen/radius_input_in_nested"
+                        app:boxCornerRadiusTopEnd="@dimen/radius_input_in_nested"
+                        app:boxCornerRadiusTopStart="@dimen/radius_input_in_nested">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/et_max_tokens"
@@ -855,10 +857,10 @@
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
                         android:hint="Temp"
-                        app:boxCornerRadiusBottomEnd="10dp"
-                        app:boxCornerRadiusBottomStart="10dp"
-                        app:boxCornerRadiusTopEnd="10dp"
-                        app:boxCornerRadiusTopStart="10dp">
+                        app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_nested"
+                        app:boxCornerRadiusBottomStart="@dimen/radius_input_in_nested"
+                        app:boxCornerRadiusTopEnd="@dimen/radius_input_in_nested"
+                        app:boxCornerRadiusTopStart="@dimen/radius_input_in_nested">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/et_temperature"
@@ -876,10 +878,10 @@
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
                         android:hint="Top P"
-                        app:boxCornerRadiusBottomEnd="10dp"
-                        app:boxCornerRadiusBottomStart="10dp"
-                        app:boxCornerRadiusTopEnd="10dp"
-                        app:boxCornerRadiusTopStart="10dp">
+                        app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_nested"
+                        app:boxCornerRadiusBottomStart="@dimen/radius_input_in_nested"
+                        app:boxCornerRadiusTopEnd="@dimen/radius_input_in_nested"
+                        app:boxCornerRadiusTopStart="@dimen/radius_input_in_nested">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/et_top_p"
@@ -899,10 +901,10 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:hint="@string/hint_custom_headers_json"
-                    app:boxCornerRadiusBottomEnd="10dp"
-                    app:boxCornerRadiusBottomStart="10dp"
-                    app:boxCornerRadiusTopEnd="10dp"
-                    app:boxCornerRadiusTopStart="10dp"
+                    app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_nested"
+                    app:boxCornerRadiusBottomStart="@dimen/radius_input_in_nested"
+                    app:boxCornerRadiusTopEnd="@dimen/radius_input_in_nested"
+                    app:boxCornerRadiusTopStart="@dimen/radius_input_in_nested"
                     app:helperText='e.g. {"HTTP-Referer": "https://kgpt.app"}'>
 
                     <com.google.android.material.textfield.TextInputEditText
@@ -930,7 +932,7 @@
                         android:textAllCaps="false"
                         android:textSize="14sp"
                         android:textStyle="bold"
-                        app:cornerRadius="12dp"
+                        app:cornerRadius="@dimen/radius_btn_in_card"
                         app:icon="@drawable/ic_model_selected"
                         app:iconGravity="textStart" />
 
@@ -971,7 +973,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:visibility="gone"
-                    app:cardCornerRadius="12dp"
+                    app:cardCornerRadius="@dimen/radius_card_in_card"
                     app:cardElevation="0dp"
                     app:strokeWidth="0dp">
 
@@ -1022,7 +1024,7 @@
             android:textAllCaps="false"
             android:textSize="15sp"
             android:textStyle="bold"
-            app:cornerRadius="14dp" />
+            app:cornerRadius="@dimen/radius_btn_in_sheet" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_delete_provider"
@@ -1034,7 +1036,7 @@
             android:textAllCaps="false"
             android:textColor="?attr/colorError"
             android:visibility="gone"
-            app:cornerRadius="12dp"
+            app:cornerRadius="@dimen/radius_btn_in_sheet"
             app:strokeColor="?attr/colorError" />
 
         <com.google.android.material.button.MaterialButton
@@ -1045,7 +1047,7 @@
             android:text="@string/btn_cancel"
             android:textAllCaps="false"
             android:textColor="?attr/colorOnSurfaceVariant"
-            app:cornerRadius="10dp" />
+            app:cornerRadius="@dimen/radius_btn_in_sheet" />
     </LinearLayout>
 
 </LinearLayout>

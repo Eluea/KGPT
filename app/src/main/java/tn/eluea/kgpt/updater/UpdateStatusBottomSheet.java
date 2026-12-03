@@ -107,29 +107,21 @@ public class UpdateStatusBottomSheet {
 
         View iconContainer = view.findViewById(R.id.icon_container);
 
-        // Get theme colors
+        int colorPrimary = com.google.android.material.color.MaterialColors.getColor(
+                context, androidx.appcompat.R.attr.colorPrimary, 0);
         int colorPrimaryContainer = com.google.android.material.color.MaterialColors.getColor(
                 context, com.google.android.material.R.attr.colorPrimaryContainer, 0);
         int colorOnPrimaryContainer = com.google.android.material.color.MaterialColors.getColor(
                 context, com.google.android.material.R.attr.colorOnPrimaryContainer, 0);
 
-        int colorErrorContainer = com.google.android.material.color.MaterialColors.getColor(
-                context, com.google.android.material.R.attr.colorErrorContainer, 0);
-        int colorOnErrorContainer = com.google.android.material.color.MaterialColors.getColor(
-                context, com.google.android.material.R.attr.colorOnErrorContainer, 0);
-
-        // Using Tertiary for success state as seen in other sheets
-        int colorTertiaryContainer = com.google.android.material.color.MaterialColors.getColor(
-                context, com.google.android.material.R.attr.colorTertiaryContainer, 0);
-        int colorOnTertiaryContainer = com.google.android.material.color.MaterialColors.getColor(
-                context, com.google.android.material.R.attr.colorOnTertiaryContainer, 0);
+        int errorInner = androidx.core.content.ContextCompat.getColor(context, R.color.error_glow_inner);
+        int errorIcon = androidx.core.content.ContextCompat.getColor(context, R.color.error_icon_tint);
 
         switch (status) {
             case UPDATE_AVAILABLE:
-                iconContainer.setBackgroundTintList(android.content.res.ColorStateList.valueOf(colorPrimaryContainer));
-
                 ivStatus.setImageResource(R.drawable.ic_download_filled);
-                ivStatus.setColorFilter(colorOnPrimaryContainer);
+                BottomSheetHelper.styleGlowBadge(context, iconContainer,
+                        colorPrimary, colorPrimaryContainer, colorOnPrimaryContainer);
 
                 tvTitle.setText(R.string.update_available_title);
 
@@ -157,12 +149,9 @@ public class UpdateStatusBottomSheet {
                 break;
 
             case UP_TO_DATE:
-                // Use Primary instead of Tertiary to match the blue theme
-                iconContainer.setBackgroundTintList(android.content.res.ColorStateList.valueOf(colorPrimaryContainer));
-
                 ivStatus.setImageResource(R.drawable.ic_shield_tick_filled);
-                // Use OnPrimaryContainer for best contrast
-                ivStatus.setColorFilter(colorOnPrimaryContainer);
+                BottomSheetHelper.styleGlowBadge(context, iconContainer,
+                        colorPrimary, colorPrimaryContainer, colorOnPrimaryContainer);
 
                 tvTitle.setText(R.string.up_to_date_title);
                 tvMessage.setText(context.getString(R.string.up_to_date_desc, BuildConfig.VERSION_NAME));
@@ -175,10 +164,9 @@ public class UpdateStatusBottomSheet {
                 break;
 
             case ERROR:
-                iconContainer.setBackgroundTintList(android.content.res.ColorStateList.valueOf(colorErrorContainer));
-
                 ivStatus.setImageResource(R.drawable.ic_close_circle_filled);
-                ivStatus.setColorFilter(colorOnErrorContainer);
+                BottomSheetHelper.styleGlowBadge(context, iconContainer,
+                        errorIcon, errorInner, errorIcon);
 
                 tvTitle.setText(R.string.check_failed);
 
@@ -198,17 +186,16 @@ public class UpdateStatusBottomSheet {
                 break;
 
             case NO_INTERNET:
-                // Use a warning/secondary color for no internet
+                int colorSecondary = com.google.android.material.color.MaterialColors.getColor(
+                        context, com.google.android.material.R.attr.colorSecondary, colorPrimary);
                 int colorSecondaryContainer = com.google.android.material.color.MaterialColors.getColor(
                         context, com.google.android.material.R.attr.colorSecondaryContainer, 0);
                 int colorOnSecondaryContainer = com.google.android.material.color.MaterialColors.getColor(
                         context, com.google.android.material.R.attr.colorOnSecondaryContainer, 0);
 
-                iconContainer
-                        .setBackgroundTintList(android.content.res.ColorStateList.valueOf(colorSecondaryContainer));
-
                 ivStatus.setImageResource(R.drawable.ic_wifi_off_filled);
-                ivStatus.setColorFilter(colorOnSecondaryContainer);
+                BottomSheetHelper.styleGlowBadge(context, iconContainer,
+                        colorSecondary, colorSecondaryContainer, colorOnSecondaryContainer);
 
                 tvTitle.setText(R.string.no_internet);
                 tvMessage.setText(R.string.no_internet_desc);

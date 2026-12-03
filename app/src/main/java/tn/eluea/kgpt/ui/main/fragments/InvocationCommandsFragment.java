@@ -122,10 +122,11 @@ public class InvocationCommandsFragment extends Fragment {
         MaterialButton btnCancel = dialogView.findViewById(R.id.btn_cancel);
         MaterialButton btnSave = dialogView.findViewById(R.id.btn_save);
 
-        btnCancel.setOnClickListener(v -> dialog.dismiss());
+        btnCancel.setOnClickListener(v -> BottomSheetHelper.dismissDialog(dialog));
 
         btnSave.setOnClickListener(v -> {
-            String commandName = etCommandName.getText().toString().trim();
+            String commandName = tn.eluea.kgpt.instruction.command.CommandManager
+                    .normalizePrefix(etCommandName.getText().toString());
             String systemMessage = etSystemMessage.getText().toString().trim();
 
             if (commandName.isEmpty()) {
@@ -149,7 +150,7 @@ public class InvocationCommandsFragment extends Fragment {
             commands.add(newCommand);
             saveCommands();
             commandsAdapter.updateCommands(commands);
-            dialog.dismiss();
+            BottomSheetHelper.dismissDialog(dialog);
             Toast.makeText(requireContext(), R.string.msg_command_added, Toast.LENGTH_SHORT).show();
         });
 
@@ -182,15 +183,16 @@ public class InvocationCommandsFragment extends Fragment {
         if (btnDelete != null) {
             btnDelete.setVisibility(View.VISIBLE);
             btnDelete.setOnClickListener(v -> {
-                dialog.dismiss();
+                BottomSheetHelper.dismissDialog(dialog);
                 showDeleteCommandConfirmation(command, position);
             });
         }
 
-        btnCancel.setOnClickListener(v -> dialog.dismiss());
+        btnCancel.setOnClickListener(v -> BottomSheetHelper.dismissDialog(dialog));
 
         btnSave.setOnClickListener(v -> {
-            String commandName = etCommandName.getText().toString().trim();
+            String commandName = tn.eluea.kgpt.instruction.command.CommandManager
+                    .normalizePrefix(etCommandName.getText().toString());
             String systemMessage = etSystemMessage.getText().toString().trim();
 
             if (commandName.isEmpty()) {
@@ -213,7 +215,7 @@ public class InvocationCommandsFragment extends Fragment {
             commands.set(position, new SimpleGenerativeAICommand(commandName, systemMessage));
             saveCommands();
             commandsAdapter.updateCommands(commands);
-            dialog.dismiss();
+            BottomSheetHelper.dismissDialog(dialog);
             Toast.makeText(requireContext(), R.string.msg_command_updated, Toast.LENGTH_SHORT).show();
         });
 
@@ -247,10 +249,11 @@ public class InvocationCommandsFragment extends Fragment {
 
         etCommandName.setText(InlineAskCommand.getPrefix());
 
-        btnCancel.setOnClickListener(v -> dialog.dismiss());
+        btnCancel.setOnClickListener(v -> BottomSheetHelper.dismissDialog(dialog));
 
         btnSave.setOnClickListener(v -> {
-            String commandName = etCommandName.getText().toString().trim();
+            String commandName = tn.eluea.kgpt.instruction.command.CommandManager
+                    .normalizePrefix(etCommandName.getText().toString());
 
             if (commandName.isEmpty()) {
                 Toast.makeText(requireContext(), R.string.msg_command_name_required, Toast.LENGTH_SHORT).show();
@@ -276,7 +279,7 @@ public class InvocationCommandsFragment extends Fragment {
 
             commandsAdapter.notifyDataSetChanged();
             syncConfig();
-            dialog.dismiss();
+            BottomSheetHelper.dismissDialog(dialog);
             Toast.makeText(requireContext(), R.string.msg_inline_ask_updated, Toast.LENGTH_SHORT).show();
         });
 
@@ -287,7 +290,8 @@ public class InvocationCommandsFragment extends Fragment {
     private void showDeleteCommandConfirmation(GenerativeAICommand command, int position) {
         View sheetView = LayoutInflater.from(requireContext()).inflate(R.layout.bottom_sheet_delete_confirm, null);
         BottomSheetHelper.applyTheme(requireContext(), sheetView);
-        FloatingBottomSheet dialog = new FloatingBottomSheet(requireContext());
+        FloatingBottomSheet dialog = new FloatingBottomSheet(requireContext())
+                .setDestructiveDeleteMode(true);
         dialog.setContentView(sheetView);
 
         android.widget.TextView tvTitle = sheetView.findViewById(R.id.tv_delete_title);
@@ -318,17 +322,15 @@ public class InvocationCommandsFragment extends Fragment {
     }
 
     private void syncConfig() {
-        Intent intent = new Intent("tn.eluea.kgpt.DIALOG_RESULT");
+        Intent intent = new Intent(tn.eluea.kgpt.ui.UiInteractor.ACTION_DIALOG_RESULT);
         String commandsRaw = SPManager.getInstance().getGenerativeAICommandsRaw();
-        intent.putExtra("tn.eluea.kgpt.command.LIST", commandsRaw);
-        // We also need patterns to be safe, but since we are split, maybe just sending
-        // commands is enough
-        // if the receiver handles partial updates?
-        // Looking at previous AiInvocationFragment, it sent both.
-        // Let's grab patterns from SPManager as well just in case.
+        intent.putExtra(tn.eluea.kgpt.ui.UiInteractor.EXTRA_COMMAND_LIST, commandsRaw);
+        intent.putExtra(tn.eluea.kgpt.ui.UiInteractor.EXTRA_INLINE_ASK_PREFIX, InlineAskCommand.getPrefix());
         String patternsRaw = SPManager.getInstance().getParsePatternsRaw();
-        intent.putExtra("tn.eluea.kgpt.pattern.LIST", patternsRaw);
-        requireContext().sendBroadcast(intent);
+        if (patternsRaw != null) {
+            intent.putExtra(tn.eluea.kgpt.ui.UiInteractor.EXTRA_PATTERN_LIST, patternsRaw);
+        }
+        tn.eluea.kgpt.ui.UiInteractor.sendDialogResultBroadcast(requireContext(), intent);
     }
     @Override
     public void onResume() {

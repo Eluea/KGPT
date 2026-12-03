@@ -9,69 +9,103 @@
     <!-- Base application theme - Dark -->
     <style name="Theme.KGPT" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/primary</item>
-        <item name="colorPrimaryContainer">@color/primary_light</item>
-        <item name="colorOnPrimary">@color/white</item>
-        <item name="colorSecondary">@color/accent</item>
-        <item name="colorSecondaryContainer">@color/accent_dark</item>
-        <item name="colorOnSecondary">@color/white</item>
+        <item name="colorPrimaryContainer">@color/primary_container_dark</item>
+        <item name="colorOnPrimary">@color/on_primary_dark</item>
+        <item name="colorOnPrimaryContainer">@color/on_primary_container_dark</item>
+        <item name="colorSecondary">@color/accent_dark</item>
+        <item name="colorSecondaryContainer">@color/primary_container_dark</item>
+        <item name="colorOnSecondary">@color/on_primary_dark</item>
         <item name="colorTertiary">@color/success</item>
         <item name="colorTertiaryContainer">@color/terminal_green_dark</item>
         <item name="colorOnTertiary">@color/white</item>
         <item name="colorOnTertiaryContainer">@color/terminal_green_light</item>
         <item name="android:colorBackground">@color/background_dark</item>
         <item name="colorSurface">@color/surface_dark</item>
+        <item name="colorSurfaceContainerLowest">#101318</item>
+        <item name="colorSurfaceContainerLow">#181C22</item>
+        <item name="colorSurfaceContainer">@color/container_background_dark</item>
+        <item name="colorSurfaceContainerHigh">@color/card_dark</item>
+        <item name="colorSurfaceContainerHighest">#2D333D</item>
         <item name="colorOnSurface">@color/text_primary_dark</item>
         <item name="colorSurfaceVariant">@color/card_dark</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowAnimationStyle">@style/KGPTActivityScreenTransition</item>
         
         <!-- Switch colors -->
         <item name="colorPrimaryInverse">@color/primary</item>
+
+        <!-- App-wide Custom Typography -->
+        <item name="android:fontFamily">@font/rookery_new</item>
+        <item name="fontFamily">@font/rookery_new</item>
+
+        <!-- Typography Scale (MD3) -->
+        <item name="textAppearanceDisplayLarge">@style/TextAppearance.KGPT.DisplayLarge</item>
+        <item name="textAppearanceDisplayMedium">@style/TextAppearance.KGPT.DisplayMedium</item>
+        <item name="textAppearanceDisplaySmall">@style/TextAppearance.KGPT.DisplaySmall</item>
+        <item name="textAppearanceHeadlineLarge">@style/TextAppearance.KGPT.HeadlineLarge</item>
+        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.KGPT.HeadlineMedium</item>
+        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.KGPT.HeadlineSmall</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.KGPT.TitleLarge</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.KGPT.TitleMedium</item>
+        <item name="textAppearanceTitleSmall">@style/TextAppearance.KGPT.TitleSmall</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.KGPT.BodyLarge</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.KGPT.BodyMedium</item>
+        <item name="textAppearanceBodySmall">@style/TextAppearance.KGPT.BodySmall</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.KGPT.LabelLarge</item>
+        <item name="textAppearanceLabelMedium">@style/TextAppearance.KGPT.LabelMedium</item>
+        <item name="textAppearanceLabelSmall">@style/TextAppearance.KGPT.LabelSmall</item>
     </style>
 
-    <!-- AMOLED Dark Theme - Material You (Pure Black) -->
-    <style name="Theme.KGPT.AMOLED" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- AMOLED Overrides: Pure Black -->
+    <!-- AMOLED Dark Theme - Material You (Pure Black + Visible Tonal Ladder) -->
+    <style name="Theme.KGPT.AMOLED" parent="Theme.KGPT">
         <item name="android:colorBackground">@android:color/black</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="colorSurface">@android:color/black</item>
-        <item name="colorSurfaceContainerLowest">@android:color/black</item>
-        <item name="colorSurfaceContainerLow">@android:color/black</item>
-        <item name="colorSurfaceContainer">@android:color/black</item>
-        
-        <!-- Keep High Container slightly visible or black? User wants strict AMOLED. 
-             Theme.KGPT uses @color/surface_dark. AMOLED should be black.
-             But cards need visibility. Let's use @color/card_amoled or surface_dark_amoled if available, 
-             or just black with stroke.
-             The previous XML had colorSurfaceVariant = @color/card_dark.
-             Let's use @color/card_amoled for SurfaceVariant if it exists, roughly mimicking Dark Mode structure.
-        -->
+        <item name="colorSurfaceContainerLowest">@color/surface_amoled_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/surface_amoled_low</item>
+        <item name="colorSurfaceContainer">@color/surface_amoled</item>
         <item name="colorSurfaceContainerHigh">@color/surface_dark_amoled</item>
-        <item name="colorSurfaceContainerHighest">@color/surface_dark_amoled</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_amoled_highest</item>
         <item name="colorSurfaceVariant">@color/card_amoled</item>
-
+        <item name="colorOutlineVariant">@color/divider_amoled</item>
+        <item name="colorOutline">@color/divider_amoled</item>
         <item name="colorOnSurface">@color/text_primary_dark</item>
-        
         <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowAnimationStyle">@style/KGPTActivityScreenTransition</item>
     </style>
 
     <!-- AMOLED Overlay - For use on top of Dynamic Colors -->
     <style name="ThemeOverlay.KGPT.AMOLED" parent="">
         <item name="android:colorBackground">@android:color/black</item>
-        <!-- Removed windowBackground to preserve transparency/dim -->
         <item name="colorSurface">@android:color/black</item>
-        <item name="colorSurfaceContainerLowest">@android:color/black</item>
-        <item name="colorSurfaceContainerLow">@android:color/black</item>
-        <item name="colorSurfaceContainer">@android:color/black</item>
+        <item name="colorSurfaceContainerLowest">@color/surface_amoled_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/surface_amoled_low</item>
+        <item name="colorSurfaceContainer">@color/surface_amoled</item>
         <item name="colorSurfaceContainerHigh">@color/surface_dark_amoled</item>
-        <item name="colorSurfaceContainerHighest">@color/surface_dark_amoled</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_amoled_highest</item>
         <item name="colorSurfaceVariant">@color/card_amoled</item>
-        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="colorOutlineVariant">@color/divider_amoled</item>
+        <item name="colorOutline">@color/divider_amoled</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- Floating AMOLED Overlay (Preserves translucent window background) -->
+    <style name="ThemeOverlay.KGPT.AMOLED.Floating" parent="">
+        <item name="colorSurface">@android:color/black</item>
+        <item name="colorSurfaceContainerLowest">@color/surface_amoled_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/surface_amoled_low</item>
+        <item name="colorSurfaceContainer">@color/surface_amoled</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_dark_amoled</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_amoled_highest</item>
+        <item name="colorSurfaceVariant">@color/card_amoled</item>
+        <item name="colorOutlineVariant">@color/divider_amoled</item>
+        <item name="colorOutline">@color/divider_amoled</item>
     </style>
 
     <style name="Theme.KGPT.Translucent" parent="Theme.KGPT">
@@ -82,8 +116,8 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:fitsSystemWindows">true</item>
     </style>
 
     <style name="NoAnimation">
@@ -93,7 +127,7 @@
 
     <!-- Card Style Dark -->
     <style name="CardStyle" parent="">
-        <item name="cardCornerRadius">16dp</item>
+        <item name="cardCornerRadius">@dimen/radius_card_section</item>
         <item name="cardElevation">0dp</item>
         <item name="cardBackgroundColor">@color/card_dark</item>
     </style>
@@ -101,20 +135,26 @@
     <!-- Text Styles Dark -->
     <style name="TextHeadline" parent="TextAppearance.Material3.HeadlineSmall">
         <item name="android:textColor">@color/text_primary_dark</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFamily">@font/rookery_new_bold</item>
+        <item name="fontFamily">@font/rookery_new_bold</item>
     </style>
 
     <style name="TextTitle" parent="TextAppearance.Material3.TitleMedium">
         <item name="android:textColor">@color/text_primary_dark</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFamily">@font/rookery_new_medium</item>
+        <item name="fontFamily">@font/rookery_new_medium</item>
     </style>
 
     <style name="TextBody" parent="TextAppearance.Material3.BodyMedium">
         <item name="android:textColor">@color/text_secondary_dark</item>
+        <item name="android:fontFamily">@font/rookery_new_regular</item>
+        <item name="fontFamily">@font/rookery_new_regular</item>
     </style>
 
     <style name="TextCaption" parent="TextAppearance.Material3.BodySmall">
         <item name="android:textColor">@color/text_secondary_dark</item>
+        <item name="android:fontFamily">@font/rookery_new_regular</item>
+        <item name="fontFamily">@font/rookery_new_regular</item>
     </style>
 
     <!-- Bottom Sheet Theme Dark -->
@@ -127,6 +167,15 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:fontFamily">@font/rookery_new</item>
+        <item name="fontFamily">@font/rookery_new</item>
+        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.KGPT.HeadlineSmall</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.KGPT.TitleLarge</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.KGPT.TitleMedium</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.KGPT.BodyLarge</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.KGPT.BodyMedium</item>
+        <item name="textAppearanceBodySmall">@style/TextAppearance.KGPT.BodySmall</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.KGPT.LabelLarge</item>
     </style>
 
     <style name="BottomSheetStyle" parent="Widget.Material3.BottomSheet.Modal">
@@ -140,16 +189,32 @@
     <style name="CustomDialogTheme" parent="Theme.Material3.Dark.Dialog">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowMinWidthMajor">90%</item>
         <item name="android:windowMinWidthMinor">90%</item>
+        <item name="android:fontFamily">@font/rookery_new</item>
+        <item name="fontFamily">@font/rookery_new</item>
+        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.KGPT.HeadlineSmall</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.KGPT.TitleMedium</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.KGPT.BodyMedium</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.KGPT.LabelLarge</item>
     </style>
 
     <!-- Alert Dialog Theme Dark -->
     <style name="AlertDialogTheme" parent="Theme.Material3.Dark.Dialog.Alert">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowMinWidthMajor">90%</item>
         <item name="android:windowMinWidthMinor">90%</item>
+        <item name="android:fontFamily">@font/rookery_new</item>
+        <item name="fontFamily">@font/rookery_new</item>
+        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.KGPT.HeadlineSmall</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.KGPT.TitleMedium</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.KGPT.BodyMedium</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.KGPT.LabelLarge</item>
     </style>
 
     <!-- Floating Bottom Sheet Theme Dark -->
@@ -161,6 +226,7 @@
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
@@ -171,23 +237,28 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowIsFloating">false</item>
         <item name="android:windowFullscreen">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
     <!-- Web Search Activity Theme (Floating Bottom Sheet) Dark -->
-    <style name="Theme.KGPT.WebSearch" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.KGPT.WebSearch" parent="Theme.KGPT">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:colorBackgroundCacheHint">@null</item>
         <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowIsFloating">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
     </style>
 
     <!-- Text Actions Menu Activity Theme (Floating Transparent) Dark -->
-    <style name="Theme.KGPT.TextActionsMenu" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.KGPT.TextActionsMenu" parent="Theme.KGPT">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:colorBackgroundCacheHint">@null</item>
         <item name="android:windowIsTranslucent">true</item>

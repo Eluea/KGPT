@@ -107,6 +107,9 @@ public class PatternListDialogBox extends DialogBox {
 
                 // Allow editing for all editable patterns
                 if (pattern.getType().editable) {
+                    if (arrowIcon != null) {
+                        arrowIcon.setVisibility(View.VISIBLE);
+                    }
                     final int index = i;
                     itemView.setOnClickListener(v -> {
                         getConfig().focusPatternIndex = index;
@@ -114,9 +117,11 @@ public class PatternListDialogBox extends DialogBox {
                         switchToDialog(DialogType.EditPattern);
                     });
                 } else {
-                    // Maybe show toast or explain?
-                    // Previously logic was to only add click listener if editable.
-                    // Keep as is.
+                    if (arrowIcon != null) {
+                        arrowIcon.setVisibility(View.INVISIBLE);
+                    }
+                    itemView.setOnClickListener(v -> android.widget.Toast.makeText(
+                            v.getContext(), R.string.msg_pattern_locked, android.widget.Toast.LENGTH_SHORT).show());
                 }
 
                 itemsContainer.addView(itemView);

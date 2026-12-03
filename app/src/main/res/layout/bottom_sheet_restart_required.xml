@@ -31,8 +31,8 @@
     <FrameLayout
         android:layout_width="80dp"
         android:layout_height="80dp"
-        android:background="@drawable/bg_icon_glow_error"
-        android:backgroundTint="@color/errorContainer">
+        android:tag="glow_error"
+        android:background="@drawable/bg_icon_glow_error">
 
         <com.airbnb.lottie.LottieAnimationView
             android:id="@+id/icon"
@@ -81,7 +81,7 @@
             android:clickable="true"
             android:focusable="true"
             app:cardBackgroundColor="?attr/colorError"
-            app:cardCornerRadius="14dp"
+            app:cardCornerRadius="@dimen/radius_btn_in_sheet"
             app:cardElevation="0dp"
             app:rippleColor="#33FFFFFF">
 
@@ -106,7 +106,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     app:cardBackgroundColor="?attr/colorOnError"
-                    app:cardCornerRadius="6dp"
+                    app:cardCornerRadius="@dimen/radius_chip_tag"
                     app:cardElevation="0dp">
 
                     <TextView
@@ -137,7 +137,7 @@
             android:textColor="?attr/colorOnSurface"
             android:textSize="16sp"
             app:backgroundTint="?attr/colorSurfaceContainerHigh"
-            app:cornerRadius="14dp" />
+            app:cornerRadius="@dimen/radius_btn_in_sheet" />
     </LinearLayout>
 
 </LinearLayout>

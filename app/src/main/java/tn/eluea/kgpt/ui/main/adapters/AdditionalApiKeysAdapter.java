@@ -150,12 +150,40 @@ public class AdditionalApiKeysAdapter extends RecyclerView.Adapter<AdditionalApi
                 if (!key.isEmpty() && listener != null) {
                     listener.onKeySaved(model, key);
                     ivStatus.setVisibility(View.VISIBLE);
+                } else {
+                    android.widget.Toast.makeText(itemView.getContext(), R.string.msg_enter_api_key,
+                            android.widget.Toast.LENGTH_SHORT).show();
                 }
             });
 
             btnDelete.setOnClickListener(v -> {
-                if (listener != null) {
-                    listener.onKeyDeleted(model, position);
+                if (listener == null) return;
+                final int adapterPos = getBindingAdapterPosition() != RecyclerView.NO_POSITION
+                        ? getBindingAdapterPosition()
+                        : position;
+                String storedKey = SPManager.isReady() ? SPManager.getInstance().getApiKey(model) : null;
+                if (storedKey != null && !storedKey.isEmpty()) {
+                    Context ctx = itemView.getContext();
+                    androidx.appcompat.app.AlertDialog dialog =
+                            new com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                                    .setTitle(R.string.confirm_delete_key_title)
+                                    .setMessage(ctx.getString(R.string.confirm_delete_key_msg, model.label))
+                                    .setPositiveButton(R.string.delete, null)
+                                    .setNegativeButton(R.string.cancel, null)
+                                    .create();
+                    tn.eluea.kgpt.ui.main.BottomSheetHelper.applyBlur(dialog);
+                    tn.eluea.kgpt.util.DialogMotionHelper.attach(dialog);
+                    dialog.show();
+                    tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
+                            dialog, android.content.DialogInterface.BUTTON_POSITIVE, () -> {
+                                int currentPos = getBindingAdapterPosition();
+                                if (currentPos == RecyclerView.NO_POSITION) currentPos = adapterPos;
+                                listener.onKeyDeleted(model, currentPos);
+                            });
+                    tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
+                            dialog, android.content.DialogInterface.BUTTON_NEGATIVE, null);
+                } else {
+                    listener.onKeyDeleted(model, adapterPos);
                 }
             });
 

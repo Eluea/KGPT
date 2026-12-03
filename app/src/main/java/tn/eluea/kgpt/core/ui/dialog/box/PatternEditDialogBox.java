@@ -80,6 +80,7 @@ public class PatternEditDialogBox extends DialogBox {
             try {
                 sheet.dismiss();
             } catch (Exception e) {
+                android.util.Log.w("PatternEditDialogBox", "Dismiss guard error: " + e.getMessage());
             }
             return sheet;
         }
@@ -190,9 +191,11 @@ public class PatternEditDialogBox extends DialogBox {
                     tn.eluea.kgpt.ui.UiInteractor.ACTION_DIALOG_RESULT);
             broadcastIntent.putExtra(tn.eluea.kgpt.ui.UiInteractor.EXTRA_PATTERN_LIST,
                     tn.eluea.kgpt.text.parse.ParsePattern.encode(getConfig().patterns));
-            getContext().sendBroadcast(broadcastIntent);
+            tn.eluea.kgpt.ui.UiInteractor.sendDialogResultBroadcast(getContext(), broadcastIntent);
 
-            String statusMsg = isEnabled ? "enabled" : "disabled";
+            String statusMsg = getContext().getString(isEnabled
+                    ? R.string.status_enabled_word
+                    : R.string.status_disabled_word);
             Toast.makeText(getContext(), getContext().getString(R.string.msg_trigger_status_format, symbol, statusMsg),
                     Toast.LENGTH_SHORT).show();
 

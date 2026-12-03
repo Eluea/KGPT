@@ -135,6 +135,9 @@ public class OtherSettingsDialogBox extends DialogBox {
         View btnBack = layout.findViewById(R.id.btn_back_header);
         if (btnBack != null) {
             btnBack.setOnClickListener(v -> {
+                if (otherExtrasSnapshot != null) {
+                    getConfig().otherExtras = otherExtrasSnapshot;
+                }
                 sheet.dismiss();
                 switchToDialog(DialogType.Settings);
             });

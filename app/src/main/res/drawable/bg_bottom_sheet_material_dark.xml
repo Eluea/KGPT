@@ -11,8 +11,8 @@
     android:shape="rectangle">
     <solid android:color="@color/surface_dark" />
     <corners
-        android:topLeftRadius="28dp"
-        android:topRightRadius="28dp"
+        android:topLeftRadius="@dimen/radius_sheet_bottom"
+        android:topRightRadius="@dimen/radius_sheet_bottom"
         android:bottomLeftRadius="0dp"
         android:bottomRightRadius="0dp" />
 </shape>

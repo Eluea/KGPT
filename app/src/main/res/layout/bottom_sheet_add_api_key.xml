@@ -86,7 +86,7 @@
         android:textColor="?attr/colorOnSurface"
         android:textSize="15sp"
         app:backgroundTint="?attr/colorSurfaceContainerHigh"
-        app:cornerRadius="12dp"
+        app:cornerRadius="@dimen/radius_btn_in_sheet"
         app:strokeWidth="0dp" />
 
 </LinearLayout>

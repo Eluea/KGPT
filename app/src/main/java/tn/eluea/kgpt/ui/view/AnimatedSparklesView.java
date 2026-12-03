@@ -63,6 +63,9 @@ public class AnimatedSparklesView extends View {
         linePaint.setColor(0x80FFFFFF); // Semi-transparent lines
     }
 
+    private final Path reusableDiamondPath = new Path();
+    private final Path reusableLinePath = new Path();
+
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
@@ -99,6 +102,10 @@ public class AnimatedSparklesView extends View {
     private void startAnimation() {
         if (animator != null) {
             animator.cancel();
+            animator = null;
+        }
+        if (tn.eluea.kgpt.util.MotionSystem.shouldReduceMotion(getContext())) {
+            return;
         }
 
         animator = ValueAnimator.ofFloat(0f, 1f);
@@ -189,15 +196,15 @@ public class AnimatedSparklesView extends View {
         canvas.save();
         canvas.rotate(sparkle.rotation, x, y);
 
-        // Draw Diamond Shape (Rhombus)
-        Path path = new Path();
-        path.moveTo(x, y - size); // Top
-        path.lineTo(x + size * 0.6f, y); // Right
-        path.lineTo(x, y + size); // Bottom
-        path.lineTo(x - size * 0.6f, y); // Left
-        path.close();
+        // Draw Diamond Shape (Rhombus) using pre-allocated Path
+        reusableDiamondPath.reset();
+        reusableDiamondPath.moveTo(x, y - size);
+        reusableDiamondPath.lineTo(x + size * 0.6f, y);
+        reusableDiamondPath.lineTo(x, y + size);
+        reusableDiamondPath.lineTo(x - size * 0.6f, y);
+        reusableDiamondPath.close();
 
-        canvas.drawPath(path, sparklePaint);
+        canvas.drawPath(reusableDiamondPath, sparklePaint);
 
         // Draw centered glow
         sparklePaint.setAlpha(alpha / 4);
@@ -214,21 +221,19 @@ public class AnimatedSparklesView extends View {
         linePaint.setAlpha(alpha);
         linePaint.setStrokeWidth(2f);
 
-        Path path = new Path();
+        reusableLinePath.reset();
         float startX = line.startX;
         float startY = line.startY;
 
-        // Calculate end point based on angle and progress
         float currentLength = line.length * line.progress * 2f;
 
-        // Simple straight-ish line with curve
-        path.moveTo(startX, startY);
-        path.cubicTo(
+        reusableLinePath.moveTo(startX, startY);
+        reusableLinePath.cubicTo(
                 startX - currentLength * 0.3f, startY + 10,
                 startX - currentLength * 0.6f, startY - 10,
                 startX - currentLength, startY);
 
-        canvas.drawPath(path, linePaint);
+        canvas.drawPath(reusableLinePath, linePaint);
     }
 
     @Override

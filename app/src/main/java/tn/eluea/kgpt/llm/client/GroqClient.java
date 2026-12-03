@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Amr Aldeeb @Eluea
+ * Copyright (c) 2025-2026 Amr Aldeeb @Eluea
  * GitHub: https://github.com/Eluea
  * Telegram: https://t.me/Eluea
  *
@@ -14,7 +14,7 @@ import org.reactivestreams.Publisher;
 
 import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
+import java.net.URI;
 import java.util.stream.Collectors;
 
 import tn.eluea.kgpt.llm.LanguageModel;
@@ -28,6 +28,7 @@ public class GroqClient extends ChatGPTClient {
         return LanguageModel.Groq;
     }
 
+    @Override
     public Publisher<String> submitPrompt(String prompt, String systemMessage) {
         if (getApiKey() == null || getApiKey().isEmpty()) {
             return LanguageModelClient.MISSING_API_KEY_PUBLISHER;
@@ -37,21 +38,25 @@ public class GroqClient extends ChatGPTClient {
             systemMessage = getDefaultSystemMessage();
         }
 
-        String url = getBaseUrl() + "/chat/completions";
-        HttpURLConnection con;
+        String baseUrl = getBaseUrl();
+        while (baseUrl != null && baseUrl.endsWith("/")) {
+            baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+        }
+        String url = baseUrl + "/chat/completions";
         try {
-            con = (HttpURLConnection) new URL(url).openConnection();
+            HttpURLConnection con = (HttpURLConnection) URI.create(url).toURL().openConnection();
             con.setRequestMethod("POST");
             con.setRequestProperty("Content-Type", "application/json");
             con.setRequestProperty("Authorization", "Bearer " + getApiKey());
 
             JSONArray messagesJson = new JSONArray();
             messagesJson.put(new JSONObject()
-                    .accumulate("role", "system")
-                    .accumulate("content", systemMessage));
+                    .put("role", "system")
+                    .put("content", systemMessage));
             messagesJson.put(new JSONObject()
-                    .accumulate("role", "user")
-                    .accumulate("content", prompt));
+                    .put("role", "user")
+                    .put("content", prompt));
+
             JSONObject rootJson = new JSONObject();
             rootJson.put("model", getSubModel());
             rootJson.put("messages", messagesJson);
@@ -71,30 +76,44 @@ public class GroqClient extends ChatGPTClient {
                             if (line.startsWith("data:")) {
                                 line = line.substring("data:".length()).trim();
                             }
-                            JSONObject choice = new JSONObject(line)
-                                    .getJSONArray("choices")
-                                    .getJSONObject(0);
+                            if (line.isEmpty() || "[DONE]".equals(line)) {
+                                continue;
+                            }
+                            JSONObject chunkObj = new JSONObject(line);
+                            if (!chunkObj.has("choices")) {
+                                continue;
+                            }
+                            JSONArray choices = chunkObj.getJSONArray("choices");
+                            if (choices.length() == 0) {
+                                continue;
+                            }
+                            JSONObject choice = choices.getJSONObject(0);
                             if (choice.has("delta")) {
-                                s.onNext(extractContent(choice.getJSONObject("delta")));
-                            } else {
-                                s.onNext(extractContent(choice.getJSONObject("message")));
+                                String content = extractContent(choice.getJSONObject("delta"));
+                                if (!content.isEmpty()) {
+                                    s.onNext(content);
+                                }
+                            } else if (choice.has("message")) {
+                                String content = extractContent(choice.getJSONObject("message"));
+                                if (!content.isEmpty()) {
+                                    s.onNext(content);
+                                }
                             }
                         }
                     },
                     (s, reader) -> {
-                        String response = reader.lines().collect(Collectors.joining(""));
-                        JSONObject responseJson = new JSONObject(response);
-                        if (responseJson.has("error")) {
-                            JSONObject errorJson = responseJson
-                                    .getJSONObject("error");
-                            String message = errorJson.getString("message");
-                            String type = errorJson.getString("type");
-
-                            throw new IllegalArgumentException("(" + type + ") " + message);
+                        String response = reader.lines().collect(Collectors.joining("\n"));
+                        try {
+                            JSONObject responseJson = new JSONObject(response);
+                            if (responseJson.has("error")) {
+                                JSONObject errorJson = responseJson.getJSONObject("error");
+                                String message = errorJson.optString("message", response);
+                                String type = errorJson.optString("type", "groq_error");
+                                throw new IllegalArgumentException("(" + type + ") " + message);
+                            }
+                        } catch (JSONException ignored) {
                         }
-                        else {
-                            throw new IllegalArgumentException(response);
-                        }
+                        throw new IllegalArgumentException(response);
                     }
             );
             InputStream inputStream = sendRequest(con, rootJson.toString(), publisher);
@@ -106,11 +125,9 @@ public class GroqClient extends ChatGPTClient {
     }
 
     private String extractContent(JSONObject message) throws JSONException {
-        if (!message.has("content")) {
+        if (!message.has("content") || message.isNull("content")) {
             return "";
         }
-
-        return message.getString("content");
+        return message.optString("content", "");
     }
-
 }

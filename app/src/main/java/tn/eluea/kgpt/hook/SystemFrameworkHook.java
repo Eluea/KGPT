@@ -179,6 +179,7 @@ public class SystemFrameworkHook {
             for (Method m : clipServiceClass.getDeclaredMethods()) {
                 String mName = m.getName();
                 if (mName.startsWith("setPrimaryClip")) {
+                    MainHook.deoptimizeIfPossible(m); // P2: prevent OEM ART inlining in system_server
                     hookManager.hook(m, MethodHook.before(param -> {
                         Object[] args = param.getArgs();
                         if (args != null) {
@@ -239,9 +240,23 @@ public class SystemFrameworkHook {
 
     // ==================== GETTERS ====================
 
+    public static String getLastMediaPackage() {
+        return lastMediaPackage;
+    }
 
+    public static String getLastMediaTitle() {
+        return lastMediaTitle;
+    }
 
+    public static String getLastMediaArtist() {
+        return lastMediaArtist;
+    }
 
+    public static String getLastMediaUrl() {
+        return lastMediaUrl;
+    }
 
-
+    public static String getLastMediaId() {
+        return lastMediaId;
+    }
 }

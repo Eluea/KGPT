@@ -123,64 +123,106 @@ public class ModelsAdapter extends RecyclerView.Adapter<ModelsAdapter.ModelViewH
         return items.size();
     }
 
+    @Override
+    public void onViewRecycled(@NonNull ModelViewHolder holder) {
+        super.onViewRecycled(holder);
+        if (holder.ambientGlareShader != null) {
+            holder.ambientGlareShader.stopLoop();
+        }
+    }
+
     class ModelViewHolder extends RecyclerView.ViewHolder {
         private final MaterialCardView cardModel;
         private final FrameLayout iconContainer;
-        private final ImageView ivModelIconStatic;
-        private final com.airbnb.lottie.LottieAnimationView lottieModelIcon;
+        private final ImageView ivProviderLogo;
+        private final tn.eluea.kgpt.ui.view.AmbientGlareView ambientGlareShader;
         private final TextView tvModelName;
+
         ModelViewHolder(@NonNull View itemView) {
             super(itemView);
             cardModel = itemView.findViewById(R.id.card_model);
             iconContainer = itemView.findViewById(R.id.icon_container);
-            ivModelIconStatic = itemView.findViewById(R.id.iv_model_icon_static);
-            lottieModelIcon = itemView.findViewById(R.id.lottie_model_icon);
+            ivProviderLogo = itemView.findViewById(R.id.iv_model_icon_static);
+            ambientGlareShader = itemView.findViewById(R.id.ambient_glare_model);
             tvModelName = itemView.findViewById(R.id.tv_model_name);
         }
 
         void bind(ProviderItem item) {
             boolean isSelected;
             String label;
+            int logoRes;
 
             if (item.type == ProviderItem.Type.BUILTIN) {
                 label = item.builtinModel.label;
                 isSelected = (selectedCustomProviderId == null && item.builtinModel == selectedBuiltinModel);
+                logoRes = tn.eluea.kgpt.util.ProviderLogoHelper.getLogoRes(item.builtinModel);
             } else {
                 label = item.customProvider.getName();
                 isSelected = (selectedCustomProviderId != null && selectedCustomProviderId.equals(item.customProvider.getId()));
+                logoRes = tn.eluea.kgpt.util.ProviderLogoHelper.getCustomProviderLogoRes();
             }
 
             tvModelName.setText(label);
 
-            int colorPrimary = com.google.android.material.color.MaterialColors.getColor(itemView,
-                    androidx.appcompat.R.attr.colorPrimary);
+            int colorSurfaceContainerHigh = com.google.android.material.color.MaterialColors.getColor(itemView,
+                    com.google.android.material.R.attr.colorSurfaceContainerHigh);
             int colorOnSurfaceVariant = com.google.android.material.color.MaterialColors.getColor(itemView,
                     com.google.android.material.R.attr.colorOnSurfaceVariant);
+            int colorOnSurface = com.google.android.material.color.MaterialColors.getColor(itemView,
+                    com.google.android.material.R.attr.colorOnSurface, colorOnSurfaceVariant);
             int colorDivider = ContextCompat.getColor(itemView.getContext(), R.color.divider_color);
 
+            boolean isRtl = itemView.getResources().getConfiguration().getLayoutDirection()
+                    == View.LAYOUT_DIRECTION_RTL;
+
             if (isSelected) {
-                cardModel.setStrokeColor(colorPrimary);
-                cardModel.setStrokeWidth(3);
-                if (ivModelIconStatic != null) ivModelIconStatic.setVisibility(View.GONE);
-                if (lottieModelIcon != null) {
-                    lottieModelIcon.setVisibility(View.VISIBLE);
-                    tn.eluea.kgpt.util.LottieHelper.tint(lottieModelIcon, colorPrimary);
-                    lottieModelIcon.setRepeatCount(com.airbnb.lottie.LottieDrawable.INFINITE);
-                    if (!lottieModelIcon.isAnimating()) {
-                        lottieModelIcon.playAnimation();
-                    }
+                tn.eluea.kgpt.ui.view.AmbientGlareView.GlassPalette p =
+                        tn.eluea.kgpt.ui.view.AmbientGlareView.resolveGlassPalette(
+                                itemView.getContext(), itemView);
+
+                if (iconContainer != null) {
+                    iconContainer.setScaleX(1f);
+                    iconContainer.setScaleY(1f);
+                    iconContainer.setBackgroundTintList(
+                            android.content.res.ColorStateList.valueOf(p.badgeBg));
                 }
+                if (ivProviderLogo != null) {
+                    ivProviderLogo.setImageResource(logoRes);
+                    ivProviderLogo.setVisibility(View.VISIBLE);
+                    ivProviderLogo.setColorFilter(p.iconTint);
+                }
+
+                cardModel.setStrokeColor(p.strokeColor);
+                if (ambientGlareShader != null) {
+                    ambientGlareShader.setMotionStyle(
+                            tn.eluea.kgpt.ui.view.AmbientGlareView.STYLE_ORBITAL_RIM);
+                    ambientGlareShader.configureShape(
+                            22f, 38f, 2.4f, 2.80f, 0.0f,
+                            1.60f, 0.12f, p.lightGlassMode ? 1.06f : 1.18f, 0.65f, 0.58f, 0.80f,
+                            p.lightGlassMode ? 1.12f : 1.18f, p.lightGlassMode ? 0.05f : 0.045f, !isRtl);
+                    ambientGlareShader.setPaletteColors(p.bg, p.cool, p.crest, p.front, p.lightGlassMode);
+                    ambientGlareShader.setActive(true);
+                }
+                tvModelName.setTextColor(p.titleColor);
             } else {
+                if (iconContainer != null) {
+                    iconContainer.setScaleX(1f);
+                    iconContainer.setScaleY(1f);
+                    iconContainer.setBackgroundTintList(
+                            android.content.res.ColorStateList.valueOf(colorSurfaceContainerHigh));
+                }
+                if (ivProviderLogo != null) {
+                    ivProviderLogo.setImageResource(logoRes);
+                    ivProviderLogo.setVisibility(View.VISIBLE);
+                    int unselectedIconTint = tn.eluea.kgpt.ui.main.BottomSheetHelper
+                            .ensureContrastingColor(colorOnSurface, colorSurfaceContainerHigh);
+                    ivProviderLogo.setColorFilter(unselectedIconTint);
+                }
                 cardModel.setStrokeColor(colorDivider);
-                cardModel.setStrokeWidth(1);
-                if (lottieModelIcon != null) {
-                    lottieModelIcon.pauseAnimation();
-                    lottieModelIcon.setVisibility(View.GONE);
+                if (ambientGlareShader != null) {
+                    ambientGlareShader.setActive(false);
                 }
-                if (ivModelIconStatic != null) {
-                    ivModelIconStatic.setVisibility(View.VISIBLE);
-                    ivModelIconStatic.setColorFilter(colorOnSurfaceVariant);
-                }
+                tvModelName.setTextColor(colorOnSurface);
             }
 
             cardModel.setOnClickListener(v -> {

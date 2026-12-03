@@ -49,7 +49,7 @@
         android:layout_height="wrap_content"
         android:layout_marginBottom="16dp"
         app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
-        app:cardCornerRadius="16dp"
+        app:cardCornerRadius="@dimen/radius_card_in_sheet"
         app:cardElevation="0dp"
         app:strokeWidth="0dp">
 
@@ -164,7 +164,7 @@
             android:textStyle="bold"
             android:textColor="?attr/colorOnPrimary"
             app:backgroundTint="?attr/colorPrimary"
-            app:cornerRadius="14dp"
+            app:cornerRadius="@dimen/radius_btn_in_sheet"
             app:icon="@drawable/ic_download_filled"
             app:iconGravity="textStart"
             app:iconPadding="8dp"

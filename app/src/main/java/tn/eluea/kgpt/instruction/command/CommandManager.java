@@ -36,17 +36,36 @@ public class CommandManager implements ConfigChangeListener {
         updateCommandMap(aiCommands);
     }
 
-    private void updateCommandMap(List<GenerativeAICommand> aiCommands) {
-        commandMap = new HashMap<>(STATIC_COMMAND_MAP);
-        // Add InlineAskCommand with its current prefix
-        commandMap.put(InlineAskCommand.getPrefix(), InlineAskCommand.getInstance());
+    public static String normalizePrefix(String prefix) {
+        if (prefix == null) return "";
+        String cleaned = prefix.trim();
+        while (cleaned.startsWith("/")) {
+            cleaned = cleaned.substring(1).trim();
+        }
+        return cleaned;
+    }
 
-        for (GenerativeAICommand command : aiCommands) {
-            // Don't allow overriding built-in commands
-            if (!isBuiltInCommand(command.getCommandPrefix())) {
-                commandMap.put(command.getCommandPrefix(), command);
+    private void updateCommandMap(List<GenerativeAICommand> aiCommands) {
+        Map<String, AbstractCommand> nextMap = new HashMap<>();
+        for (Map.Entry<String, AbstractCommand> entry : STATIC_COMMAND_MAP.entrySet()) {
+            nextMap.put(entry.getKey().toLowerCase(java.util.Locale.ROOT), entry.getValue());
+        }
+        // Add InlineAskCommand with its current prefix
+        String askKey = normalizePrefix(InlineAskCommand.getPrefix()).toLowerCase(java.util.Locale.ROOT);
+        if (!askKey.isEmpty()) {
+            nextMap.put(askKey, InlineAskCommand.getInstance());
+        }
+
+        if (aiCommands != null) {
+            for (GenerativeAICommand command : aiCommands) {
+                if (command == null) continue;
+                String normalized = normalizePrefix(command.getCommandPrefix());
+                if (!normalized.isEmpty() && !isBuiltInCommand(normalized)) {
+                    nextMap.put(normalized.toLowerCase(java.util.Locale.ROOT), command);
+                }
             }
         }
+        commandMap = nextMap;
     }
 
     /**
@@ -62,15 +81,18 @@ public class CommandManager implements ConfigChangeListener {
     }
 
     public AbstractCommand get(String prefix) {
-        return commandMap.get(prefix);
+        if (prefix == null || commandMap == null) return null;
+        String key = normalizePrefix(prefix).toLowerCase(java.util.Locale.ROOT);
+        return commandMap.get(key);
     }
 
     /**
      * Check if a command prefix is a built-in command that cannot be deleted
      */
     public static boolean isBuiltInCommand(String prefix) {
-        return STATIC_COMMAND_MAP.containsKey(prefix) ||
-                InlineAskCommand.isInlineAskCommand(prefix);
+        String normalized = normalizePrefix(prefix).toLowerCase(java.util.Locale.ROOT);
+        return STATIC_COMMAND_MAP.containsKey(normalized) ||
+                InlineAskCommand.isInlineAskCommand(normalized);
     }
 
     @Override

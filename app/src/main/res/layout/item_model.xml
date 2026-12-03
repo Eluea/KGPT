@@ -16,27 +16,37 @@
     android:clickable="true"
     android:focusable="true"
     app:cardBackgroundColor="?attr/colorSurfaceContainer"
-    app:cardCornerRadius="16dp"
-    app:cardElevation="0dp">
+    app:cardCornerRadius="@dimen/radius_card_item"
+    app:cardElevation="0dp"
+    app:strokeWidth="1dp">
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:padding="16dp">
+        android:layout_height="wrap_content">
 
-        <!-- Square aspect ratio container -->
+        <!-- Square aspect ratio helper (locks card geometry identically across states) -->
         <View
             android:id="@+id/aspect_ratio_helper"
             android:layout_width="0dp"
             android:layout_height="0dp"
+            app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintDimensionRatio="1:1"
-            app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
+        <!-- Full-bleed Shape-Aware Material You Ambient Glass Glare Shader when selected -->
+        <tn.eluea.kgpt.ui.view.AmbientGlareView
+            android:id="@+id/ambient_glare_model"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
 
-
-        <!-- Icon Container -->
+        <!-- Constant-size Provider Logo Badge -->
         <FrameLayout
             android:id="@+id/icon_container"
             android:layout_width="52dp"
@@ -47,27 +57,16 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintVertical_bias="0.58"
             app:layout_constraintVertical_chainStyle="packed">
 
-            <!-- Static Nine Dots Icon (Unselected state) -->
             <ImageView
                 android:id="@+id/iv_model_icon_static"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_spinner_nine_dots"
-                app:tint="?attr/colorOnSurfaceVariant" />
-
-            <!-- Animated Nine Dots Lottie (Selected state) -->
-            <com.airbnb.lottie.LottieAnimationView
-                android:id="@+id/lottie_model_icon"
                 android:layout_width="28dp"
                 android:layout_height="28dp"
                 android:layout_gravity="center"
-                android:visibility="gone"
-                app:lottie_fileName="lottie/system-solid-4020-spinner-nine-dots-loop-center.json"
-                app:lottie_autoPlay="false"
-                app:lottie_loop="true" />
+                android:src="@drawable/ic_provider_custom"
+                app:tint="?attr/colorOnSurfaceVariant" />
         </FrameLayout>
 
         <!-- Model Name -->
@@ -75,7 +74,8 @@
             android:id="@+id/tv_model_name"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="8dp"
+            android:paddingHorizontal="8dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/placeholder_model_name"

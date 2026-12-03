@@ -33,8 +33,8 @@ import tn.eluea.kgpt.R;
 import tn.eluea.kgpt.provider.ConfigClient;
 import tn.eluea.kgpt.features.textactions.domain.TextAction;
 import tn.eluea.kgpt.features.textactions.data.TextActionManager;
-import tn.eluea.kgpt.features.downloader.core.DownloaderEngine;
-import tn.eluea.kgpt.features.downloader.ui.CoreUpdateBottomSheet;
+import tn.eluea.kgpt.core.downloader.DownloaderBridge;
+import tn.eluea.kgpt.ui.lab.SplitDownloaderBottomSheet;
 import tn.eluea.kgpt.ui.main.BottomSheetHelper;
 import tn.eluea.kgpt.ui.main.MainActivity;
 
@@ -68,19 +68,14 @@ public class TextActionsFragment extends Fragment {
         initViews(view);
         loadSettings();
         applyAmoledIfNeeded(view);
-
-        // Update Dock Action
-        if (getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).setDockAction(getString(R.string.action_add_custom), R.drawable.ic_add,
-                    v -> {
-                        showAddCustomActionDialog(new TextActionManager(requireContext()));
-                    });
-        }
     }
 
     @Override
     public void onDestroyView() {
-        if (restartCountDownTimer != null) restartCountDownTimer.cancel();
+        if (restartCountDownTimer != null) {
+            restartCountDownTimer.cancel();
+            restartCountDownTimer = null;
+        }
         super.onDestroyView();
         // Note: Don't call showDockNavigation() here. When going back to LabFragment,
         // LabFragment.onViewCreated will set its dock action. The dock lifecycle is
@@ -90,8 +85,6 @@ public class TextActionsFragment extends Fragment {
     }
 
     private void initViews(View view) {
-        view.findViewById(R.id.btn_back).setOnClickListener(v -> getParentFragmentManager().popBackStack());
-
         switchEnabled = view.findViewById(R.id.switch_enabled);
         switchShowLabels = view.findViewById(R.id.switch_show_labels);
         actionsListLayout = view.findViewById(R.id.actions_list_layout);
@@ -146,6 +139,9 @@ public class TextActionsFragment extends Fragment {
 
         int index = 0;
         for (TextAction action : TextAction.values()) {
+            if (action == TextAction.DOWNLOAD && !DownloaderBridge.isSplitInstalled(requireContext())) {
+                continue;
+            }
             View view = inflater.inflate(R.layout.item_text_action_setting, actionsListLayout, false);
 
             ImageView icon = view.findViewById(R.id.action_icon);
@@ -166,30 +162,62 @@ public class TextActionsFragment extends Fragment {
             index++;
 
             title.setText(action.getLabel(requireContext()));
-            subtitle.setText(action.getLabel(requireContext()));
+            if (action == TextAction.DOWNLOAD) {
+                subtitle.setText(R.string.desc_media_downloader_short);
+            } else {
+                String customOverride = requireContext()
+                        .getSharedPreferences("keyboard_gpt", android.content.Context.MODE_PRIVATE)
+                        .getString("text_action_prompt_" + action.name(), null);
+                if (customOverride != null && !customOverride.trim().isEmpty()) {
+                    subtitle.setText(customOverride.trim());
+                } else {
+                    subtitle.setText(R.string.text_action_builtin_desc);
+                }
+            }
 
             boolean isActionEnabled = enabledActions.contains(action);
             switchAction.setChecked(isActionEnabled);
 
             switchAction.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                if (isChecked && action == TextAction.DOWNLOAD && !DownloaderEngine.getInstance().isCoreInstalled(requireContext())) {
-                    buttonView.post(() -> switchAction.setChecked(false));
-                    new CoreUpdateBottomSheet(requireContext()).show();
-                    return;
+                if (isChecked && action == TextAction.DOWNLOAD) {
+                    DownloaderBridge.Provider provider = DownloaderBridge.getProvider(requireContext());
+                    if (provider == null) {
+                        buttonView.post(() -> switchAction.setChecked(false));
+                        SplitDownloaderBottomSheet.showInstallSheet(requireContext(), null, this::populateActionsList);
+                        return;
+                    }
+                    if (!provider.isCoreInstalled(requireContext())) {
+                        buttonView.post(() -> switchAction.setChecked(false));
+                        provider.showCoreInstallerOrUpdater(requireContext(), this::populateActionsList);
+                        return;
+                    }
                 }
                 if (isChecked) {
                     enabledActions.add(action);
                 } else {
                     enabledActions.remove(action);
                 }
+                if (action == TextAction.DOWNLOAD) {
+                    requireContext().getSharedPreferences("keyboard_gpt", android.content.Context.MODE_PRIVATE)
+                            .edit()
+                            .putBoolean("text_action_disabled_DOWNLOAD", !isChecked)
+                            .apply();
+                }
                 saveEnabledActions();
                 showSaveConfirmation();
             });
 
             view.setOnClickListener(v -> {
-                if (action == TextAction.DOWNLOAD && !DownloaderEngine.getInstance().isCoreInstalled(requireContext())) {
-                    new CoreUpdateBottomSheet(requireContext()).show();
-                    return;
+                if (action == TextAction.DOWNLOAD) {
+                    DownloaderBridge.Provider provider = DownloaderBridge.getProvider(requireContext());
+                    if (provider == null) {
+                        SplitDownloaderBottomSheet.showInstallSheet(requireContext(), null, this::populateActionsList);
+                        return;
+                    }
+                    if (!provider.isCoreInstalled(requireContext())) {
+                        provider.showCoreInstallerOrUpdater(requireContext(), this::populateActionsList);
+                        return;
+                    }
                 }
                 showEditPromptDialog(action, actionManager);
             });
@@ -212,7 +240,11 @@ public class TextActionsFragment extends Fragment {
             icon.setColorFilter(colorPrimary);
 
             title.setText(action.name);
-            subtitle.setText(R.string.label_custom_action);
+            if (action.prompt != null && !action.prompt.trim().isEmpty()) {
+                subtitle.setText(action.prompt.trim());
+            } else {
+                subtitle.setText(R.string.label_custom_action);
+            }
 
             switchAction.setChecked(action.enabled);
 
@@ -224,6 +256,10 @@ public class TextActionsFragment extends Fragment {
             view.setOnClickListener(v -> showEditCustomActionDialog(action, actionManager));
 
             actionsListLayout.addView(view);
+        }
+
+        if (BottomSheetHelper.isDarkMode(requireContext()) && BottomSheetHelper.isAmoledMode(requireContext())) {
+            applyAmoledToCards(actionsListLayout);
         }
     }
 
@@ -256,10 +292,10 @@ public class TextActionsFragment extends Fragment {
 
             actionManager.addCustomAction(name, prompt);
             populateActionsList();
-            dialog.dismiss();
+            BottomSheetHelper.dismissDialog(dialog);
         });
 
-        btnCancel.setOnClickListener(v -> dialog.dismiss());
+        btnCancel.setOnClickListener(v -> BottomSheetHelper.dismissDialog(dialog));
 
         BottomSheetHelper.applyBlur(dialog);
         dialog.show();
@@ -301,10 +337,10 @@ public class TextActionsFragment extends Fragment {
             action.prompt = prompt;
             actionManager.updateCustomAction(action);
             populateActionsList();
-            dialog.dismiss();
+            BottomSheetHelper.dismissDialog(dialog);
         });
 
-        btnCancel.setOnClickListener(v -> dialog.dismiss());
+        btnCancel.setOnClickListener(v -> BottomSheetHelper.dismissDialog(dialog));
 
         btnDelete.setOnClickListener(v -> {
             showDeleteCustomActionBottomSheet(action, actionManager, dialog);
@@ -319,7 +355,8 @@ public class TextActionsFragment extends Fragment {
             androidx.appcompat.app.AlertDialog editDialog) {
         View view = LayoutInflater.from(requireContext()).inflate(R.layout.bottom_sheet_delete_custom_action, null);
 
-        FloatingBottomSheet bottomSheet = new FloatingBottomSheet(requireContext());
+        FloatingBottomSheet bottomSheet = new FloatingBottomSheet(requireContext())
+                .setDestructiveDeleteMode(true);
         bottomSheet.setContentView(view);
 
         TextView tvActionName = view.findViewById(R.id.tv_action_name);
@@ -331,7 +368,7 @@ public class TextActionsFragment extends Fragment {
         btnDelete.setOnClickListener(v -> {
             actionManager.deleteCustomAction(action.id);
             bottomSheet.dismiss();
-            editDialog.dismiss();
+            BottomSheetHelper.dismissDialog(editDialog);
             populateActionsList();
         });
 
@@ -373,16 +410,18 @@ public class TextActionsFragment extends Fragment {
             String newPrompt = input.getText().toString().trim();
             if (!newPrompt.isEmpty()) {
                 actionManager.setActionPrompt(action, newPrompt);
+                populateActionsList();
             }
-            dialog.dismiss();
+            BottomSheetHelper.dismissDialog(dialog);
         });
 
         btnReset.setOnClickListener(v -> {
             actionManager.resetActionPrompt(action);
             input.setText(actionManager.getActionPrompt(action));
+            populateActionsList();
         });
 
-        btnCancel.setOnClickListener(v -> dialog.dismiss());
+        btnCancel.setOnClickListener(v -> BottomSheetHelper.dismissDialog(dialog));
 
         BottomSheetHelper.applyBlur(dialog);
         dialog.show();
@@ -391,6 +430,15 @@ public class TextActionsFragment extends Fragment {
     private void updateContentVisibility(boolean enabled) {
         contentContainer.setVisibility(enabled ? View.VISIBLE : View.GONE);
         emptyState.setVisibility(enabled ? View.GONE : View.VISIBLE);
+        if (getActivity() instanceof MainActivity) {
+            MainActivity mainActivity = (MainActivity) getActivity();
+            if (enabled) {
+                mainActivity.setDockAction(getString(R.string.action_add_custom), R.drawable.ic_add,
+                        v -> showAddCustomActionDialog(new TextActionManager(requireContext())));
+            } else {
+                mainActivity.showDockNavigation();
+            }
+        }
     }
 
     private void saveEnabledActions() {
@@ -416,7 +464,8 @@ public class TextActionsFragment extends Fragment {
             e.printStackTrace();
         }
 
-        if (!actions.isEmpty() && !actions.contains(TextAction.DOWNLOAD)) {
+        if (!actions.isEmpty() && !actions.contains(TextAction.DOWNLOAD)
+                && DownloaderBridge.isSplitInstalled(requireContext())) {
             boolean explicitlyDisabled = requireContext().getSharedPreferences("keyboard_gpt", android.content.Context.MODE_PRIVATE)
                     .getBoolean("text_action_disabled_DOWNLOAD", false);
             if (!explicitlyDisabled) {
@@ -438,11 +487,36 @@ public class TextActionsFragment extends Fragment {
             View root = view.findViewById(R.id.root_layout);
             if (root != null)
                 root.setBackgroundColor(ContextCompat.getColor(requireContext(), R.color.background_amoled));
+            applyAmoledToCards(view);
+        }
+    }
+
+    private void applyAmoledToCards(View view) {
+        if (view instanceof com.google.android.material.card.MaterialCardView) {
+            com.google.android.material.card.MaterialCardView card =
+                    (com.google.android.material.card.MaterialCardView) view;
+            card.setCardBackgroundColor(ContextCompat.getColor(requireContext(), R.color.surface_amoled));
+            int strokeColor = com.google.android.material.color.MaterialColors.getColor(view,
+                    com.google.android.material.R.attr.colorOutlineVariant,
+                    ContextCompat.getColor(requireContext(), R.color.divider_amoled));
+            card.setStrokeColor(strokeColor);
+            card.setStrokeWidth(Math.round(getResources().getDisplayMetrics().density));
+        } else if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                applyAmoledToCards(group.getChildAt(i));
+            }
         }
     }
 
     private void showRestartRequiredDialog(boolean newEnabledState) {
+        if (restartCountDownTimer != null) {
+            restartCountDownTimer.cancel();
+            restartCountDownTimer = null;
+        }
+
         View view = LayoutInflater.from(requireContext()).inflate(R.layout.bottom_sheet_restart_required, null);
+        BottomSheetHelper.applyTheme(requireContext(), view);
 
         final tn.eluea.kgpt.ui.main.FloatingBottomSheet bottomSheetDialog = new tn.eluea.kgpt.ui.main.FloatingBottomSheet(
                 requireContext());
@@ -454,29 +528,35 @@ public class TextActionsFragment extends Fragment {
         com.google.android.material.button.MaterialButton btnCancel = view.findViewById(R.id.btn_cancel);
 
         if (tvTag != null)
-            tvTag.setText("6s");
+            tvTag.setText(getString(R.string.countdown_seconds_fmt, 6));
 
-        android.os.CountDownTimer timer = new android.os.CountDownTimer(6000, 1000) {
+        this.restartCountDownTimer = new android.os.CountDownTimer(6000, 1000) {
             @Override
             public void onTick(long millisUntilFinished) {
+                if (!isAdded()) return;
                 if (tvTag != null && bottomSheetDialog.isShowing()) {
-                    tvTag.setText((millisUntilFinished / 1000 + 1) + "s");
+                    int seconds = (int) (millisUntilFinished / 1000 + 1);
+                    tvTag.setText(getString(R.string.countdown_seconds_fmt, seconds));
                 }
             }
 
             @Override
             public void onFinish() {
+                if (!isAdded()) return;
                 if (bottomSheetDialog.isShowing()) {
                     performRestart(newEnabledState);
                     bottomSheetDialog.dismiss();
                 }
             }
         };
-        timer.start();
+        this.restartCountDownTimer.start();
 
         if (btnRestartContainer != null) {
             btnRestartContainer.setOnClickListener(v -> {
-                timer.cancel();
+                if (restartCountDownTimer != null) {
+                    restartCountDownTimer.cancel();
+                    restartCountDownTimer = null;
+                }
                 performRestart(newEnabledState);
                 bottomSheetDialog.dismiss();
             });
@@ -484,7 +564,10 @@ public class TextActionsFragment extends Fragment {
 
         if (btnCancel != null) {
             btnCancel.setOnClickListener(v -> {
-                timer.cancel();
+                if (restartCountDownTimer != null) {
+                    restartCountDownTimer.cancel();
+                    restartCountDownTimer = null;
+                }
                 switchEnabled.setOnCheckedChangeListener(null);
                 switchEnabled.setChecked(!newEnabledState);
                 switchEnabled
@@ -497,10 +580,13 @@ public class TextActionsFragment extends Fragment {
     }
 
     private void performRestart(boolean newEnabledState) {
+        if (!isAdded()) return;
         configClient.putBoolean(PREF_TEXT_ACTIONS_ENABLED, newEnabledState);
+        tn.eluea.kgpt.KGPTApplication.syncProcessTextComponentState(requireContext(), newEnabledState);
         updateContentVisibility(newEnabledState);
 
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (!isAdded() || getActivity() == null) return;
             tn.eluea.kgpt.KGPTApplication.restartApp(requireActivity(), MainActivity.class);
         }, 300);
     }

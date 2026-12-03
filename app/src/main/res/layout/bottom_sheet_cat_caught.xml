@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 
 <!--
   ~ Copyright (c) 2025 Amr Aldeeb @Eluea
@@ -33,8 +33,8 @@
     <FrameLayout
         android:layout_width="80dp"
         android:layout_height="80dp"
-        android:background="@drawable/bg_icon_glow_primary"
-        android:backgroundTint="?attr/colorPrimaryContainer">
+        android:tag="glow_primary"
+        android:background="@drawable/bg_icon_glow_primary">
 
         <ImageView
             android:layout_width="40dp"
@@ -90,7 +90,7 @@
             android:textAllCaps="false"
             android:textSize="16sp"
             app:backgroundTint="?attr/colorPrimary"
-            app:cornerRadius="14dp"
+            app:cornerRadius="@dimen/radius_btn_in_sheet"
             app:icon="@drawable/ic_star_filled"
             app:iconGravity="textStart"
             app:iconPadding="8dp"

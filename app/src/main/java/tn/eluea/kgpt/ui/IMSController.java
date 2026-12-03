@@ -27,8 +27,24 @@ public class IMSController {
      * triggers are suffix-anchored and short, so a bounded window is
      * functionally equivalent while avoiding the O(field-length) copy of a
      * full getExtractedText() binder round-trip on every keystroke.
+     * Cached in memory and refreshed off the hot path (via KGPTBrain).
      */
-    private static final int TEXT_WINDOW_CHARS = 4000;
+    public static final int DEFAULT_TEXT_WINDOW_CHARS = 4000;
+    public static final int MIN_TEXT_WINDOW_CHARS = 50;
+    public static final int MAX_TEXT_WINDOW_CHARS = 5000;
+    private volatile int textWindowChars = DEFAULT_TEXT_WINDOW_CHARS;
+
+    public static int clampTextWindowChars(int value) {
+        return Math.max(MIN_TEXT_WINDOW_CHARS, Math.min(value, MAX_TEXT_WINDOW_CHARS));
+    }
+
+    public int getTextWindowChars() {
+        return textWindowChars;
+    }
+
+    public void setTextWindowChars(int chars) {
+        this.textWindowChars = clampTextWindowChars(chars);
+    }
 
     private InputMethodService ims = null;
     private String typedText = "";
@@ -70,18 +86,24 @@ public class IMSController {
             return;
         InputConnection ic = ims.getCurrentInputConnection();
         if (ic != null) {
+            int windowChars = this.textWindowChars;
             // Bounded read first (cheap); some ICs (e.g. the Google search
             // box) return null here — fall back to a bounded extracted-text
             // read so the trigger pipeline never silently dies.
-            CharSequence beforeCursor = ic.getTextBeforeCursor(TEXT_WINDOW_CHARS, 0);
+            CharSequence beforeCursor = ic.getTextBeforeCursor(windowChars, 0);
             if (beforeCursor == null) {
                 ExtractedTextRequest req = new ExtractedTextRequest();
-                req.hintMaxChars = TEXT_WINDOW_CHARS;
+                req.hintMaxChars = windowChars;
                 ExtractedText et = ic.getExtractedText(req, 0);
                 if (et != null && et.text != null) {
-                    int selEnd = Math.min(newSelEnd, et.text.length());
-                    int from = Math.max(0, selEnd - TEXT_WINDOW_CHARS);
-                    beforeCursor = et.text.subSequence(from, selEnd);
+                    // et.text may start at partialStartOffset > 0 when bounded;
+                    // translate newSelEnd into local window coordinates.
+                    int start = (et.partialStartOffset >= 0) ? et.partialStartOffset : 0;
+                    int localEnd = Math.min(newSelEnd - start, et.text.length());
+                    if (localEnd >= 0) {
+                        int localFrom = Math.max(0, localEnd - windowChars);
+                        beforeCursor = et.text.subSequence(localFrom, localEnd);
+                    }
                 }
             }
             if (beforeCursor != null) {
@@ -185,6 +207,10 @@ public class IMSController {
                 tn.eluea.kgpt.util.Logger.log("Failed to hide keyboard: " + e.getMessage());
             }
         }
+    }
+
+    public InputMethodService getInputMethodService() {
+        return ims;
     }
 
     /**

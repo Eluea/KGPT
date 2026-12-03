@@ -70,14 +70,35 @@ public class BlurControlActivity extends AppCompatActivity {
     private FloatingBottomSheet colorPickerSheet;
 
     @Override
+    protected void attachBaseContext(android.content.Context newBase) {
+        super.attachBaseContext(tn.eluea.kgpt.util.LocaleHelper.onAttach(newBase));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
+        tn.eluea.kgpt.util.MaterialYouManager.getInstance(this).applyTheme(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_blur_control);
 
         // Edge-to-edge
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        tn.eluea.kgpt.ui.main.BottomSheetHelper.prepareEdgeToEdgeWindow(getWindow(), this);
+        View rootView = findViewById(R.id.root_layout);
+        if (rootView != null) {
+            final int origL = rootView.getPaddingLeft();
+            final int origT = rootView.getPaddingTop();
+            final int origR = rootView.getPaddingRight();
+            final int origB = rootView.getPaddingBottom();
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, insets) -> {
+                androidx.core.graphics.Insets bars = insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                                | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+                v.setPadding(origL + bars.left, origT + bars.top, origR + bars.right, origB + bars.bottom);
+                return insets;
+            });
+        }
 
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        tn.eluea.kgpt.ui.view.WinterModeHelper.attach(this);
 
         manualColor = prefs.getInt(PREF_BLUR_TINT_COLOR, Color.TRANSPARENT);
 
@@ -91,8 +112,6 @@ public class BlurControlActivity extends AppCompatActivity {
     }
 
     private void initViews() {
-        findViewById(R.id.btn_back).setOnClickListener(v -> finish());
-
         switchBlurEnabled = findViewById(R.id.switch_blur_enabled);
         switchMaterialYouBlur = findViewById(R.id.switch_material_you_blur);
         customizationContainer = findViewById(R.id.customization_container);
@@ -165,6 +184,9 @@ public class BlurControlActivity extends AppCompatActivity {
             prefs.edit().putBoolean(PREF_BLUR_ENABLED, isChecked).apply();
             if (isChecked) {
                 tn.eluea.kgpt.util.SystemBlurHelper.enableSystemWindowBlurs(this);
+                if (buttonView.isPressed() && !tn.eluea.kgpt.util.SystemBlurHelper.isCrossWindowBlurSupported(this)) {
+                    tn.eluea.kgpt.util.SystemBlurHelper.requestSystemServerScopeIfNeeded(this);
+                }
             }
             updateCustomizationVisibility(isChecked);
         });
@@ -226,6 +248,7 @@ public class BlurControlActivity extends AppCompatActivity {
     private void showColorPickerBottomSheet(boolean restrictHue) {
         colorPickerSheet = new FloatingBottomSheet(this);
         View sheetView = LayoutInflater.from(this).inflate(R.layout.bottom_sheet_color_picker, null);
+        tn.eluea.kgpt.ui.main.BottomSheetHelper.applyTheme(this, sheetView);
         colorPickerSheet.setContentView(sheetView);
 
         // Initialize views
@@ -262,10 +285,16 @@ public class BlurControlActivity extends AppCompatActivity {
 
         final boolean[] isUpdatingFromCode = { false };
 
-        // Initial setup
-        // Use 'selectedColor' which is already the effective color (Mix or Manual)
+        // Initial setup: if selectedColor is TRANSPARENT, seed HSV from primary color instead of black
+        int initialPickerColor = (selectedColor == Color.TRANSPARENT || Color.alpha(selectedColor) == 0)
+                ? com.google.android.material.color.MaterialColors.getColor(
+                        customizationContainer,
+                        androidx.appcompat.R.attr.colorPrimary,
+                        ContextCompat.getColor(this, R.color.primary))
+                : selectedColor;
+        selectedColor = initialPickerColor;
         float[] hsv = new float[3];
-        Color.colorToHSV(selectedColor, hsv);
+        Color.colorToHSV(initialPickerColor, hsv);
         final float[] currentHueRef = { hsv[0] };
 
         svView.setHue(hsv[0]);

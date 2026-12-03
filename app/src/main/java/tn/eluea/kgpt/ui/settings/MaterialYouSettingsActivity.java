@@ -48,14 +48,36 @@ public class MaterialYouSettingsActivity extends AppCompatActivity {
     private int selectedColor; // Temporary selection in picker
 
     @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(tn.eluea.kgpt.util.LocaleHelper.onAttach(newBase));
+    }
+
+    @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
+        manager = MaterialYouManager.getInstance(this);
+        manager.applyTheme(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_material_you_settings);
-        manager = MaterialYouManager.getInstance(this);
+        tn.eluea.kgpt.ui.main.BottomSheetHelper.prepareEdgeToEdgeWindow(getWindow(), this);
+        View rootView = findViewById(R.id.root_layout);
+        if (rootView != null) {
+            final int origL = rootView.getPaddingLeft();
+            final int origT = rootView.getPaddingTop();
+            final int origR = rootView.getPaddingRight();
+            final int origB = rootView.getPaddingBottom();
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, insets) -> {
+                androidx.core.graphics.Insets bars = insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                                | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+                v.setPadding(origL + bars.left, origT + bars.top, origR + bars.right, origB + bars.bottom);
+                return insets;
+            });
+        }
 
         initViews();
         setupListeners();
         updateUI();
+        tn.eluea.kgpt.ui.view.WinterModeHelper.attach(this);
 
         // Candy colors removed
         // tn.eluea.kgpt.util.CandyColorHelper.applyToViewHierarchy(this,
@@ -63,7 +85,6 @@ public class MaterialYouSettingsActivity extends AppCompatActivity {
     }
 
     private void initViews() {
-        findViewById(R.id.btn_back).setOnClickListener(v -> finish());
         switchWallpaper = findViewById(R.id.switch_wallpaper_source);
 
         seedColorPreview = findViewById(R.id.seed_color_preview);
@@ -77,6 +98,10 @@ public class MaterialYouSettingsActivity extends AppCompatActivity {
         switchWallpaper.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (buttonView.isPressed()) {
                 manager.setUseWallpaperSource(isChecked);
+                if (tn.eluea.kgpt.SPManager.isReady()) {
+                    tn.eluea.kgpt.SPManager.getInstance().setOtherSetting(
+                            tn.eluea.kgpt.settings.OtherSettingsType.MaterialYouUseWallpaper, isChecked);
+                }
                 tn.eluea.kgpt.KGPTApplication.getInstance().recreateAllActivities();
             }
         });
@@ -270,6 +295,13 @@ public class MaterialYouSettingsActivity extends AppCompatActivity {
 
         btnSave.setOnClickListener(v -> {
             manager.setSeedColor(selectedColor);
+            manager.setUseWallpaperSource(false);
+            if (tn.eluea.kgpt.SPManager.isReady()) {
+                tn.eluea.kgpt.SPManager.getInstance().setOtherSetting(
+                        tn.eluea.kgpt.settings.OtherSettingsType.MaterialYouSeedColor, selectedColor);
+                tn.eluea.kgpt.SPManager.getInstance().setOtherSetting(
+                        tn.eluea.kgpt.settings.OtherSettingsType.MaterialYouUseWallpaper, false);
+            }
             colorPickerSheet.dismiss();
             tn.eluea.kgpt.KGPTApplication.getInstance().recreateAllActivities();
             Toast.makeText(this, R.string.msg_theme_updated, Toast.LENGTH_SHORT).show();

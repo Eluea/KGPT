@@ -55,14 +55,19 @@ public class BootReceiver extends BroadcastReceiver {
             }
             
             // Also try to read app triggers status
+            ConfigClient client = null;
             try {
-                ConfigClient client = new ConfigClient(context);
+                client = new ConfigClient(context);
                 boolean enabled = client.getBoolean("app_triggers_enabled", false);
                 String triggers = client.getString("app_triggers", null);
                 Log.d(TAG, "app_triggers_enabled = " + enabled);
                 Log.d(TAG, "app_triggers = " + (triggers != null ? triggers.length() + " chars" : "null"));
             } catch (Exception e) {
                 Log.e(TAG, "Failed to read config", e);
+            } finally {
+                if (client != null) {
+                    client.destroy();
+                }
             }
         }
     }

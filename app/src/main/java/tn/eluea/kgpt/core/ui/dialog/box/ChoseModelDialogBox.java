@@ -209,7 +209,7 @@ public class ChoseModelDialogBox extends DialogBox {
         label.setText(text);
         label.setAllCaps(true);
         label.setTextSize(12f);
-        label.setTypeface(null, android.graphics.Typeface.BOLD);
+        tn.eluea.kgpt.util.TypefaceHelper.setBold(label);
         int pad = Math.round(8 * ctx.getResources().getDisplayMetrics().density);
         label.setPadding(pad * 2, pad * 2, pad, pad);
         container.addView(label);

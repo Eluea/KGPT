@@ -27,12 +27,14 @@ android {
     namespace = 'tn.eluea.kgpt'
     compileSdk = 36
 
+    dynamicFeatures = [':downloader']
+
     defaultConfig {
         applicationId = "tn.eluea.kgpt"
         minSdk = 26
         targetSdk = 36
-        versionCode = 415
-        versionName = "4.1.5"
+        versionCode = 420
+        versionName = "4.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -65,7 +67,7 @@ android {
     buildTypes {
         release {
             debuggable false
-            minifyEnabled = false
+            minifyEnabled = true
             proguardFiles(getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro')
             if (file("$ksStoreFile").exists() && ksStorePassword) {
                 signingConfig = signingConfigs.release
@@ -116,6 +118,10 @@ android {
     buildFeatures {
         buildConfig = true
     }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
 }
 
 android.applicationVariants.all { variant ->
@@ -128,12 +134,26 @@ android.applicationVariants.all { variant ->
     }
 }
 
+configurations {
+    xposedApiAar
+}
+
+def extractXposedApiJar = tasks.register("extractXposedApiJar", Copy) {
+    from { zipTree(configurations.xposedApiAar.singleFile) }
+    include "classes.jar"
+    into layout.buildDirectory.dir("generated/xposed_api")
+    rename { "libxposed-api-102.jar" }
+}
+
 dependencies {
+    xposedApiAar 'io.github.libxposed:api:102.0.0'
+
     implementation 'androidx.core:core-ktx:1.16.0'
     implementation 'androidx.appcompat:appcompat:1.7.1'
     implementation 'com.google.android.material:material:1.14.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.mockito:mockito-core:5.12.0'
+    testImplementation 'org.json:json:20240303'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
 
@@ -145,16 +165,14 @@ dependencies {
     // DocumentFile for folder picker
     implementation 'androidx.documentfile:documentfile:1.1.0'
 
-    // LSPosed Modern API 102 & Service (Vector compatible)
-    compileOnly 'io.github.libxposed:api:102.0.0'
+    // LSPosed Modern API 102 (pure JAR extracted from AAR so AGP dynamicFeatures allows compileOnly)
+    compileOnly files(extractXposedApiJar.map { new File(it.destinationDir, "libxposed-api-102.jar") }) {
+        builtBy extractXposedApiJar
+    }
     implementation 'io.github.libxposed:service:101.0.0' // 102 requires compileSdk 37 — revisit when AGP/SDK 37 ships
-    // Expose the API to unit tests (compile-only deps are absent from the
-    // unit test classpath, which broke test compilation)
-    testImplementation 'io.github.libxposed:api:102.0.0'
-
-    // Embedded Universal Media Downloader (yt-dlp + ffmpeg)
-    implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
-    implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
+    testImplementation files(extractXposedApiJar.map { new File(it.destinationDir, "libxposed-api-102.jar") }) {
+        builtBy extractXposedApiJar
+    }
 
     // Lottie Animation Library
     implementation 'com.airbnb.android:lottie:6.7.1'
@@ -170,9 +188,6 @@ dependencies {
         exclude group: 'com.google.guava'
     }
     implementation 'com.google.http-client:google-http-client-gson:1.44.1'
-
-    // DexKit for robust DEX string searching
-    implementation 'org.luckypray:dexkit:2.2.0'
 }
 
 java {

@@ -70,6 +70,8 @@ public class TextActionsMenuActivity extends AppCompatActivity
 
     // State
     private TextAction currentAction;
+    private String lastTargetInfo;
+    private tn.eluea.kgpt.features.textactions.domain.CustomTextAction lastCustomAction;
     private String currentResult;
     private int selectionStart;
     private int selectionEnd;
@@ -81,7 +83,18 @@ public class TextActionsMenuActivity extends AppCompatActivity
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        overridePendingTransition(0, 0);
+        tn.eluea.kgpt.util.MaterialYouManager.getInstance(this).applyTheme(this);
         super.onCreate(savedInstanceState);
+
+        if (getWindow() != null) {
+            tn.eluea.kgpt.ui.main.BottomSheetHelper.prepareEdgeToEdgeWindow(getWindow(), this);
+            // Keep IME attached to the host app window behind this floating menu so Replace/Append
+            // commits straight back into the target EditText instead of KGPT's translucent window.
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+            getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
 
         mainHandler = new Handler(Looper.getMainLooper());
 
@@ -90,7 +103,7 @@ public class TextActionsMenuActivity extends AppCompatActivity
                 SPManager.init(getApplicationContext());
                 UiInteractor.init(getApplicationContext());
             } catch (Exception e) {
-                e.printStackTrace();
+                android.util.Log.e("KGPT_TextActionsMenu", "Failed to initialize SPManager/UiInteractor", e);
             }
         } else {
             // Ensure UiInteractor is also ready if SPManager was ready but UiInteractor
@@ -148,20 +161,27 @@ public class TextActionsMenuActivity extends AppCompatActivity
     @Override
     public void onActionClicked(TextAction action) {
         if (action == TextAction.DOWNLOAD) {
-            if (!tn.eluea.kgpt.features.downloader.core.DownloaderEngine.getInstance().isCoreInstalled(this)) {
-                new tn.eluea.kgpt.features.downloader.ui.CoreUpdateBottomSheet(this).show();
+            tn.eluea.kgpt.core.downloader.DownloaderBridge.Provider provider =
+                    tn.eluea.kgpt.core.downloader.DownloaderBridge.getProvider(this);
+            if (provider == null) {
+                Toast.makeText(this, R.string.split_downloader_not_installed_toast, Toast.LENGTH_SHORT).show();
+                uiComposer.animateOut(this::finish);
                 return;
             }
-            java.util.List<String> urls = tn.eluea.kgpt.features.downloader.core.MediaUtils.extractAllUrls(selectedText);
+            if (!provider.isCoreInstalled(this)) {
+                provider.showCoreInstallerOrUpdater(this, null);
+                return;
+            }
+            java.util.List<String> urls = tn.eluea.kgpt.core.downloader.UrlExtractor.extractAllUrls(selectedText);
             if (urls.isEmpty()) {
-                if (selectedText != null && !selectedText.trim().isEmpty() && (selectedText.startsWith("http://") || selectedText.startsWith("https://"))) {
+                if (selectedText != null && !selectedText.trim().isEmpty()
+                        && (selectedText.startsWith("http://") || selectedText.startsWith("https://"))) {
                     urls.add(selectedText.trim());
                 }
             }
             if (urls.isEmpty()) {
                 if (selectedText != null && !selectedText.trim().isEmpty()) {
-                    // Smart Search: Selected text contains no URLs, treat as YouTube search query
-                    new tn.eluea.kgpt.features.downloader.ui.YouTubeSearchBottomSheet(this, selectedText.trim()).show();
+                    provider.showYouTubeSearchSheet(this, selectedText.trim());
                     uiComposer.animateOut(this::finish);
                     return;
                 }
@@ -172,13 +192,10 @@ public class TextActionsMenuActivity extends AppCompatActivity
                 UiInteractor.getInstance().showMediaDownloaderDialog(urls.get(0));
                 uiComposer.animateOut(this::finish);
             } else {
-                tn.eluea.kgpt.features.downloader.ui.LinkSelectionBottomSheet sheet =
-                        new tn.eluea.kgpt.features.downloader.ui.LinkSelectionBottomSheet(this, urls, (tn.eluea.kgpt.features.downloader.ui.LinkSelectionBottomSheet.OnLinkSelectedListener) selectedUrl -> {
-                            UiInteractor.getInstance().showMediaDownloaderDialog(selectedUrl);
-                            uiComposer.animateOut(this::finish);
-                        });
-                sheet.setOnDismissListener(d -> uiComposer.animateOut(this::finish));
-                sheet.show();
+                provider.showLinkSelectionSheet(this, urls, selectedUrl -> {
+                    UiInteractor.getInstance().showMediaDownloaderDialog(selectedUrl);
+                    uiComposer.animateOut(this::finish);
+                }, d -> uiComposer.animateOut(this::finish));
             }
             return;
         }
@@ -209,7 +226,18 @@ public class TextActionsMenuActivity extends AppCompatActivity
 
     @Override
     public void onLanguageSelected(String language) {
-        processAction(TextAction.TRANSLATE, language);
+        processAction(TextAction.TRANSLATE, TextActionsUiComposer.extractCleanLanguageName(language));
+    }
+
+    @Override
+    public void onRetryClicked() {
+        if (lastCustomAction != null) {
+            processCustomAction(lastCustomAction);
+        } else if (currentAction != null) {
+            processAction(currentAction, lastTargetInfo);
+        } else {
+            showMainMenu();
+        }
     }
 
     @Override
@@ -250,19 +278,24 @@ public class TextActionsMenuActivity extends AppCompatActivity
     private void showMainMenu() {
         List<TextAction> actions = new java.util.ArrayList<>(actionManager.getEnabledActions());
 
-        // Check if selected text contains media links
-        boolean hasMediaLink = false;
-        if (selectedText != null && !selectedText.trim().isEmpty()) {
-            java.util.List<String> detectedUrls = tn.eluea.kgpt.features.downloader.core.MediaUtils.extractAllUrls(selectedText);
-            hasMediaLink = !detectedUrls.isEmpty() || selectedText.startsWith("http://") || selectedText.startsWith("https://");
-        }
+        // Only surface DOWNLOAD action when the optional Downloader Split APK is installed
+        if (tn.eluea.kgpt.core.downloader.DownloaderBridge.isSplitInstalled(this)) {
+            boolean hasMediaLink = false;
+            if (selectedText != null && !selectedText.trim().isEmpty()) {
+                java.util.List<String> detectedUrls = tn.eluea.kgpt.core.downloader.UrlExtractor.extractAllUrls(selectedText);
+                hasMediaLink = !detectedUrls.isEmpty()
+                        || selectedText.startsWith("http://")
+                        || selectedText.startsWith("https://");
+            }
 
-        if (hasMediaLink) {
-            // Promote DOWNLOAD to the very first position so user sees it immediately
+            if (hasMediaLink) {
+                actions.remove(TextAction.DOWNLOAD);
+                actions.add(0, TextAction.DOWNLOAD);
+            } else if (!actions.contains(TextAction.DOWNLOAD)) {
+                actions.add(0, TextAction.DOWNLOAD);
+            }
+        } else {
             actions.remove(TextAction.DOWNLOAD);
-            actions.add(0, TextAction.DOWNLOAD);
-        } else if (!actions.contains(TextAction.DOWNLOAD)) {
-            actions.add(0, TextAction.DOWNLOAD);
         }
 
         uiComposer.showMainMenu(
@@ -273,6 +306,8 @@ public class TextActionsMenuActivity extends AppCompatActivity
 
     private void processAction(TextAction action, String targetInfo) {
         currentAction = action;
+        lastTargetInfo = targetInfo;
+        lastCustomAction = null;
         uiComposer.showLoading();
 
         responseBuilder = new StringBuilder();
@@ -295,6 +330,8 @@ public class TextActionsMenuActivity extends AppCompatActivity
 
     private void processCustomAction(tn.eluea.kgpt.features.textactions.domain.CustomTextAction action) {
         currentAction = null;
+        lastTargetInfo = null;
+        lastCustomAction = action;
         uiComposer.showLoading();
 
         responseBuilder = new StringBuilder();
@@ -329,14 +366,19 @@ public class TextActionsMenuActivity extends AppCompatActivity
         } else {
             // Send broadcast to SelectionHandler to commit text
             Intent intent = new Intent(SelectionHandler.ACTION_COMMIT_TEXT);
+            intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
             intent.putExtra(SelectionHandler.EXTRA_TEXT_TO_COMMIT, text);
             intent.putExtra("selection_start", selectionStart);
             intent.putExtra("selection_end", selectionEnd);
             // Echo the keyboard package so only the requesting IME acts on it
             String target = getIntent() != null ? getIntent().getStringExtra("target_package") : null;
-            if (target != null) intent.putExtra("target_package", target);
-            sendBroadcast(intent);
+            if (target != null) {
+                intent.putExtra("target_package", target);
+                intent.setPackage(target);
+            }
             finish();
+            overridePendingTransition(0, 0);
+            sendBroadcast(intent);
         }
     }
 
@@ -362,12 +404,12 @@ public class TextActionsMenuActivity extends AppCompatActivity
     @Override
     public void onAIError(Throwable t) {
         mainHandler.post(() -> {
-            Toast.makeText(this, getString(R.string.msg_ai_error, t.getMessage()), Toast.LENGTH_LONG).show();
-            if (currentResult != null) {
-                uiComposer.showResult(currentResult, isReadonly);
-            } else {
-                showMainMenu();
-            }
+            String detail = (t != null && t.getMessage() != null && !t.getMessage().trim().isEmpty())
+                    ? t.getMessage()
+                    : getString(R.string.unknown_error);
+            String errMsg = getString(R.string.msg_ai_error, detail);
+            Toast.makeText(this, errMsg, Toast.LENGTH_LONG).show();
+            uiComposer.showError(errMsg);
         });
     }
 
@@ -391,9 +433,31 @@ public class TextActionsMenuActivity extends AppCompatActivity
     // onBackPressed removed. Handled by OnBackPressedDispatcher in onCreate.
 
     @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(0, 0);
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
-        uiComposer.cancelLoading();
+        if (uiComposer != null) {
+            uiComposer.cancelLoading();
+        }
+        if (!fromProcessText) {
+            try {
+                Intent dismissIntent = new Intent(SelectionHandler.ACTION_MENU_DISMISSED);
+                dismissIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+                String target = getIntent() != null ? getIntent().getStringExtra("target_package") : null;
+                if (target != null && !target.isEmpty()) {
+                    dismissIntent.putExtra("target_package", target);
+                    dismissIntent.setPackage(target);
+                }
+                sendBroadcast(dismissIntent);
+            } catch (Exception e) {
+                android.util.Log.w("KGPT_TextActionsMenu", "Failed to broadcast menu dismiss", e);
+            }
+        }
     }
 
     public int dp(int dp) {

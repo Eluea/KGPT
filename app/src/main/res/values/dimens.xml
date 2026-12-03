@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Amr Aldeeb @Eluea
+  ~ GitHub: https://github.com/Eluea
+  ~ Telegram: https://t.me/Eluea
+  ~
+  ~ Licensed under the GPLv3.
+  -->
+<resources>
+    <!-- Apple Concentric Corner Radius Hierarchy: R_inner = max(R_min, R_outer - padding) -->
+
+    <!-- Outer Top-Level Floating Containers (Sheets, Dialogs, Floating Dock) -->
+    <dimen name="radius_sheet_floating">36dp</dimen>
+    <dimen name="radius_sheet_bottom">36dp</dimen>
+    <dimen name="radius_sheet_dialog">36dp</dimen>
+    <dimen name="radius_dialog">34dp</dimen>
+    <dimen name="radius_dock_outer">32dp</dimen>
+    <dimen name="radius_dock_pill">24dp</dimen>
+    <dimen name="radius_dock_item">24dp</dimen>
+
+    <!-- Primary Screen Cards -->
+    <dimen name="radius_hero_card">30dp</dimen>
+    <dimen name="radius_card_section">26dp</dimen>
+    <dimen name="radius_card_item">22dp</dimen>
+
+    <!-- Nested Cards / Sub-Surfaces Inside Parent Containers -->
+    <dimen name="radius_card_in_sheet">20dp</dimen>
+    <dimen name="radius_card_in_card">16dp</dimen>
+    <dimen name="radius_card_compact">14dp</dimen>
+
+    <!-- Proportional Child Buttons Derived From Parent Container Radius -->
+    <dimen name="radius_btn_pill">28dp</dimen>
+    <dimen name="radius_btn_in_sheet">22dp</dimen>
+    <dimen name="radius_btn_in_dialog">18dp</dimen>
+    <dimen name="radius_btn_in_card">16dp</dimen>
+    <dimen name="radius_btn_in_item">14dp</dimen>
+    <dimen name="radius_btn_in_nested">12dp</dimen>
+
+    <!-- Proportional Child Text Inputs Derived From Parent Container Radius -->
+    <dimen name="radius_input_in_sheet">20dp</dimen>
+    <dimen name="radius_input_in_dialog">18dp</dimen>
+    <dimen name="radius_input_in_card">16dp</dimen>
+    <dimen name="radius_input_in_nested">14dp</dimen>
+
+    <!-- Proportional Rows, Icon Tiles, Badges & Chips -->
+    <dimen name="radius_row_in_sheet">20dp</dimen>
+    <dimen name="radius_row_in_card">16dp</dimen>
+    <dimen name="radius_row_compact">14dp</dimen>
+    <dimen name="radius_badge_in_card">16dp</dimen>
+    <dimen name="radius_badge_in_item">15dp</dimen>
+    <dimen name="radius_badge_compact">12dp</dimen>
+    <dimen name="radius_chip_pill">100dp</dimen>
+    <dimen name="radius_chip_round">10dp</dimen>
+    <dimen name="radius_chip_tag">8dp</dimen>
+</resources>

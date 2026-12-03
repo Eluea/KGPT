@@ -102,7 +102,18 @@ public class AiSettingsFragment extends Fragment {
             }
         });
 
-        // Initialize state for tabs
+        // Initialize state for tabs & attach Motion blur/spring tab transition
+        tn.eluea.kgpt.util.MotionBlurTransitionHelper.attachToViewPager(viewPager, tabLayout, false);
+        viewPager.postDelayed(() -> {
+            if (!isAdded() || viewPager == null || viewPager.getOffscreenPageLimit() >= 1) return;
+            android.os.Looper.myQueue().addIdleHandler(() -> {
+                if (isAdded() && viewPager != null && viewPager.getOffscreenPageLimit() < 1) {
+                    // Wait for main looper idle before inflating ApiKeysFragment so transitions never drop frames
+                    viewPager.setOffscreenPageLimit(1);
+                }
+                return false;
+            });
+        }, 380L);
         tabLayout.post(() -> {
             for (int i = 0; i < tabLayout.getTabCount(); i++) {
                 TabLayout.Tab tab = tabLayout.getTabAt(i);

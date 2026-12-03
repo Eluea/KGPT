@@ -33,6 +33,36 @@ public class HookManager {
         }
     }
 
+    /**
+     * Zero-allocation fast-path gate for ultra-hot methods (e.g. InputConnection
+     * per-keystroke commits). Avoids copying args list or allocating MethodHookParam.
+     */
+    public void hookBeforeGate(Class<?> clazz, String methodName, Class<?>[] paramTypes,
+                               java.util.function.BooleanSupplier shouldBlock, Object blockedReturnValue) {
+        Method method = findMethod(clazz, methodName, paramTypes);
+        if (method == null) return;
+
+        MainHook mainHook = MainHook.getInstance();
+        if (mainHook == null) return;
+        try {
+            Object existing = hookHandles.remove(method);
+            if (existing instanceof XposedInterface.HookHandle) {
+                ((XposedInterface.HookHandle) existing).unhook();
+            }
+            hooksMap.remove(method);
+
+            XposedInterface.HookHandle handle = mainHook.hook(method).intercept(chain -> {
+                if (shouldBlock.getAsBoolean()) {
+                    return blockedReturnValue;
+                }
+                return chain.proceed();
+            });
+            hookHandles.put(method, handle);
+        } catch (Throwable t) {
+            MainHook.log("Failed to gate method " + method.getName() + ": " + t.getMessage());
+        }
+    }
+
     @SuppressWarnings("unchecked")
     public void hook(Method method, MethodHook callback) {
         if (method == null) return;
@@ -97,11 +127,14 @@ public class HookManager {
     }
 
     public java.util.Set<Member> getHookedMembers() {
-        return hooksMap.keySet();
+        java.util.Set<Member> all = new java.util.HashSet<>(hooksMap.keySet());
+        all.addAll(hookHandles.keySet());
+        return all;
     }
 
     public void unhook(Predicate<Member> clearPredicate) {
-        for (Member m : hooksMap.keySet().toArray(new Member[0])) {
+        java.util.Set<Member> candidates = getHookedMembers();
+        for (Member m : candidates) {
             if (!clearPredicate.test(m)) continue;
             hooksMap.remove(m);
             Object handle = hookHandles.remove(m);

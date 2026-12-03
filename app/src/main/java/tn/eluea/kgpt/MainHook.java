@@ -11,6 +11,7 @@ import android.annotation.SuppressLint;
 import android.app.Application;
 import android.app.Instrumentation;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build;
 import android.util.Log;
@@ -18,23 +19,31 @@ import android.view.inputmethod.EditorInfo;
 
 import androidx.annotation.NonNull;
 
+import java.io.File;
 import java.lang.reflect.Member;
+import java.lang.reflect.Method;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import dalvik.system.PathClassLoader;
 import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedModule;
+import io.github.libxposed.api.XposedModuleInterface.HotReloadedParam;
+import io.github.libxposed.api.XposedModuleInterface.HotReloadingParam;
+import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam;
 import io.github.libxposed.api.XposedModuleInterface.PackageLoadedParam;
+import io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam;
 
 import tn.eluea.kgpt.hook.HookManager;
 import tn.eluea.kgpt.hook.MethodHook;
 import tn.eluea.kgpt.hook.TextSelectionHook;
-import tn.eluea.kgpt.hook.YouTubeHook;
-import tn.eluea.kgpt.provider.XposedConfigReader;
 import tn.eluea.kgpt.ui.IMSController;
 import tn.eluea.kgpt.ui.UiInteractor;
 
 public class MainHook extends XposedModule {
     private static MainHook instance;
     private static Context applicationContext = null;
+    private static final AtomicBoolean systemServerHooked = new AtomicBoolean(false);
+    private static volatile ClassLoader cachedDownloaderSplitLoader = null;
 
     private KGPTBrain brain;
     private HookManager hookManager;
@@ -60,6 +69,55 @@ public class MainHook extends XposedModule {
     }
 
     @Override
+    public void onModuleLoaded(@NonNull ModuleLoadedParam param) {
+        instance = this;
+        MainHook.log("Module loaded in process: " + param.getProcessName()
+                + " (systemServer=" + param.isSystemServer() + ")");
+    }
+
+    @Override
+    public void onSystemServerStarting(@NonNull SystemServerStartingParam param) {
+        instance = this;
+        initSystemServerHooks(param.getClassLoader());
+    }
+
+    @Override
+    public boolean onHotReloading(@NonNull HotReloadingParam param) {
+        return true;
+    }
+
+    @Override
+    public void onHotReloaded(@NonNull HotReloadedParam param) {
+        instance = this;
+        try {
+            for (XposedInterface.HookHandle oldHandle : param.getOldHookHandles()) {
+                try {
+                    oldHandle.unhook();
+                } catch (Throwable t) {
+                    MainHook.log("Unhook old handle warning: " + t.getMessage());
+                }
+            }
+        } catch (Throwable t) {
+            MainHook.log("onHotReloaded cleanup error: " + t.getMessage());
+        }
+    }
+
+    private void initSystemServerHooks(ClassLoader classLoader) {
+        if (!systemServerHooked.compareAndSet(false, true)) {
+            return;
+        }
+        MainHook.log("Hooking Android System Framework (system_server) via API 102");
+        if (hookManager == null) {
+            hookManager = new HookManager();
+        }
+        try {
+            tn.eluea.kgpt.hook.SystemFrameworkHook.hook(hookManager, classLoader);
+        } catch (Throwable t) {
+            MainHook.log("Failed to initialize SystemFrameworkHook: " + t.getMessage());
+        }
+    }
+
+    @Override
     public void onPackageLoaded(@NonNull PackageLoadedParam param) {
         instance = this;
 
@@ -70,30 +128,18 @@ public class MainHook extends XposedModule {
         String packageName = param.getPackageName();
         ClassLoader classLoader = param.getDefaultClassLoader();
 
-        // NOTE: Under the Modern Xposed API (minApiVersion=100) module apps are
-        // no longer hooked by themselves, so this callback never fires for our
-        // own package. Module activation status is detected via XposedService
-        // binding instead (see HomeFragment.checkModuleStatus).
-
+        // Fallback if a custom bridge invokes onPackageLoaded("android") instead
+        // of onSystemServerStarting; guarded by systemServerHooked so it never runs twice.
         if ("android".equals(packageName)) {
-            MainHook.log("Hooking Android System Framework (system_server)");
-            if (hookManager == null) {
-                hookManager = new HookManager();
-            }
-            try {
-                tn.eluea.kgpt.hook.SystemFrameworkHook.hook(hookManager, classLoader);
-            } catch (Throwable t) {
-                MainHook.log("Failed to initialize SystemFrameworkHook: " + t.getMessage());
-            }
+            initSystemServerHooks(classLoader);
             return;
         }
 
         if ("com.google.android.youtube".equals(packageName) || "com.google.android.apps.youtube.music".equals(packageName)) {
-            MainHook.log("Hooking YouTube / YouTube Music for KGPT Downloader Integration");
             if (hookManager == null) {
                 hookManager = new HookManager();
             }
-            YouTubeHook.hook(hookManager, classLoader, packageName);
+            invokeYouTubeHookIfInstalled(hookManager, classLoader, packageName);
             return;
         }
 
@@ -109,16 +155,85 @@ public class MainHook extends XposedModule {
         hookKeyboard(classLoader);
     }
 
+    /**
+     * Dynamically loads and invokes YouTubeHook from the optional :downloader Split APK
+     * (via API 102 getModuleApplicationInfo().splitSourceDirs). Safe no-op when the
+     * user has not installed — or has permanently uninstalled — the downloader split.
+     */
+    private void invokeYouTubeHookIfInstalled(HookManager hm, ClassLoader targetClassLoader, String packageName) {
+        try {
+            Class<?> ytHookClass = null;
+            try {
+                ytHookClass = Class.forName("tn.eluea.kgpt.hook.YouTubeHook", false, MainHook.class.getClassLoader());
+            } catch (ClassNotFoundException ignored) {
+                ClassLoader splitLoader = getDownloaderSplitClassLoader();
+                if (splitLoader != null) {
+                    ytHookClass = Class.forName("tn.eluea.kgpt.hook.YouTubeHook", true, splitLoader);
+                }
+            }
+            if (ytHookClass != null) {
+                MainHook.log("Hooking YouTube / YouTube Music via Downloader Split");
+                Method hookMethod = ytHookClass.getMethod("hook", HookManager.class, ClassLoader.class, String.class);
+                hookMethod.invoke(null, hm, targetClassLoader, packageName);
+            } else {
+                MainHook.log("Downloader split not installed; skipping YouTube hook for " + packageName);
+            }
+        } catch (Throwable t) {
+            MainHook.log("YouTube split hook skipped/failed: " + t.getMessage());
+        }
+    }
+
+    private ClassLoader getDownloaderSplitClassLoader() {
+        ClassLoader cached = cachedDownloaderSplitLoader;
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            ApplicationInfo moduleInfo = getModuleApplicationInfo();
+            if (moduleInfo == null || moduleInfo.splitSourceDirs == null) {
+                return null;
+            }
+            String splitApk = null;
+            for (String path : moduleInfo.splitSourceDirs) {
+                if (path != null && path.contains("downloader") && new File(path).exists()) {
+                    splitApk = path;
+                    break;
+                }
+            }
+            if (splitApk == null) {
+                return null;
+            }
+            StringBuilder libPathBuilder = new StringBuilder();
+            if (moduleInfo.nativeLibraryDir != null) {
+                libPathBuilder.append(moduleInfo.nativeLibraryDir);
+            }
+            // Also expose in-APK uncompressed/abi library paths for split native libs (libdexkit.so)
+            if (Build.SUPPORTED_ABIS != null) {
+                for (String abi : Build.SUPPORTED_ABIS) {
+                    if (libPathBuilder.length() > 0) libPathBuilder.append(File.pathSeparator);
+                    libPathBuilder.append(splitApk).append("!/lib/").append(abi);
+                }
+            }
+            cached = new PathClassLoader(splitApk, libPathBuilder.toString(), MainHook.class.getClassLoader());
+            cachedDownloaderSplitLoader = cached;
+            return cached;
+        } catch (Throwable t) {
+            MainHook.log("Failed to resolve downloader split ClassLoader: " + t.getMessage());
+            return null;
+        }
+    }
+
     private void ensureInitialized(Context applicationContext) {
         if (MainHook.applicationContext == null && applicationContext != null) {
             MainHook.applicationContext = applicationContext;
 
-            // Report FIRST: nothing above it can throw and suppress the proof
-            // that LSPosed really loaded us into this process.
-            reportActivationHeartbeat(applicationContext);
+            registerLiveStatusPingReceiver(applicationContext);
+            reportActivationHeartbeatAsync(applicationContext, true);
 
             SPManager.init(applicationContext);
             UiInteractor.init(applicationContext);
+        } else if (applicationContext != null) {
+            reportActivationHeartbeatAsync(applicationContext, false);
         }
         // Recreate the brain on every IMS (re)creation: onDestroy nulls it, and
         // gating on applicationContext (set once) left it dead forever after
@@ -128,44 +243,93 @@ public class MainHook extends XposedModule {
         }
     }
 
-    // Activation heartbeat: this code only ever runs inside a HOOKED process
-    // (keyboard app) when LSPosed actually loaded the module, so writing it is
-    // direct proof of real activation. The module app's status card reads it
-    // via the exported ConfigProvider as a second, ground-truth signal beside
-    // XposedService binding.
-    private static boolean heartbeatReported = false;
+    public static final String ACTION_MODULE_STATUS_PING = "tn.eluea.kgpt.ACTION_MODULE_STATUS_PING";
+    public static final String ACTION_MODULE_STATUS_PONG = "tn.eluea.kgpt.ACTION_MODULE_STATUS_PONG";
+
+    private static volatile long lastHeartbeatMs = 0L;
+    private static volatile boolean pingReceiverRegistered = false;
+    private static final long HEARTBEAT_THROTTLE_MS = 60_000L;
+
+    /**
+     * Registers a real-time ping responder inside the hooked keyboard process.
+     * When HomeFragment sends an explicit package-targeted ping to enabled IMEs,
+     * Android 11+ AppsFilter automatically grants bidirectional visibility and
+     * this receiver replies immediately with PONG + fresh heartbeat.
+     */
+    private static void registerLiveStatusPingReceiver(Context context) {
+        if (pingReceiverRegistered || context == null) return;
+        if (BuildConfig.APPLICATION_ID.equals(context.getPackageName())) return;
+        try {
+            android.content.BroadcastReceiver pingReceiver = new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context ctx, android.content.Intent intent) {
+                    if (intent == null || !ACTION_MODULE_STATUS_PING.equals(intent.getAction())) {
+                        return;
+                    }
+                    try {
+                        android.content.Intent pong = new android.content.Intent(ACTION_MODULE_STATUS_PONG);
+                        pong.setPackage(BuildConfig.APPLICATION_ID);
+                        pong.putExtra("pkg", ctx.getPackageName());
+                        pong.putExtra("ts", System.currentTimeMillis());
+                        pong.addFlags(android.content.Intent.FLAG_RECEIVER_FOREGROUND);
+                        ctx.sendBroadcast(pong);
+                    } catch (Throwable t) {
+                        MainHook.log("Ping-pong reply warning: " + t.getMessage());
+                    }
+                    reportActivationHeartbeatAsync(ctx, true);
+                }
+            };
+            android.content.IntentFilter filter = new android.content.IntentFilter(ACTION_MODULE_STATUS_PING);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(pingReceiver, filter, Context.RECEIVER_EXPORTED);
+            } else {
+                context.registerReceiver(pingReceiver, filter);
+            }
+            pingReceiverRegistered = true;
+        } catch (Throwable t) {
+            MainHook.log("Failed to register live status ping receiver: " + t.getMessage());
+        }
+    }
+
+    private static void reportActivationHeartbeatAsync(Context context, boolean force) {
+        if (context == null || BuildConfig.APPLICATION_ID.equals(context.getPackageName())) return;
+        long now = System.currentTimeMillis();
+        if (!force && (now - lastHeartbeatMs) < HEARTBEAT_THROTTLE_MS) {
+            return;
+        }
+        lastHeartbeatMs = now;
+        Thread t = new Thread(() -> reportActivationHeartbeat(context), "KGPT_Heartbeat");
+        t.setDaemon(true);
+        t.start();
+    }
 
     private static void reportActivationHeartbeat(Context context) {
-        if (heartbeatReported || context == null) return;
-        heartbeatReported = true;
+        if (context == null) return;
+        long now = System.currentTimeMillis();
         try {
-            // P1: Remote Preferences (API 102) — framework-managed, no
-            // world-readable files, delivered to the app via XposedService.
+            // 1. Direct broadcast PONG (wakes active HomeFragment immediately)
             try {
-                android.content.SharedPreferences remote =
-                        getInstance().getRemotePreferences("kgpt_heartbeat");
-                remote.edit()
-                        .putLong("ts", System.currentTimeMillis())
-                        .putString("pkg", context.getPackageName())
-                        .commit();
-            } catch (Throwable t2) {
-                MainHook.log("remote heartbeat failed: " + t2.getMessage());
+                android.content.Intent pong = new android.content.Intent(ACTION_MODULE_STATUS_PONG);
+                pong.setPackage(BuildConfig.APPLICATION_ID);
+                pong.putExtra("pkg", context.getPackageName());
+                pong.putExtra("ts", now);
+                pong.addFlags(android.content.Intent.FLAG_RECEIVER_FOREGROUND);
+                context.sendBroadcast(pong);
+            } catch (Throwable t) {
+                MainHook.log("Heartbeat PONG broadcast warning: " + t.getMessage());
             }
 
-            // Legacy provider path kept as fallback for older frameworks
+            // 2. Persist into exported ConfigProvider so cold-launched HomeFragment sees it too
             tn.eluea.kgpt.provider.ConfigClient client =
                     new tn.eluea.kgpt.provider.ConfigClient(context);
             try {
-                client.putString("module_activation_heartbeat",
-                        String.valueOf(System.currentTimeMillis()));
-                client.putString("module_activation_process",
-                        context.getPackageName());
+                client.putString("module_activation_heartbeat", String.valueOf(now));
+                client.putString("module_activation_process", context.getPackageName());
             } finally {
                 client.destroy();
             }
-            MainHook.log("Activation heartbeat reported from " + context.getPackageName());
         } catch (Throwable t) {
-            MainHook.log(t);
+            MainHook.log("Heartbeat write skipped: " + t.getMessage());
         }
     }
 
@@ -238,7 +402,9 @@ public class MainHook extends XposedModule {
                     new Class<?>[]{int.class, int.class, int.class, int.class, int.class, int.class}));
             deoptimizeIfPossible(HookManager.findMethod(inputMethodServiceClass,
                     "onStartInput", new Class<?>[]{EditorInfo.class, boolean.class}));
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            MainHook.log("IMS deoptimize skipped: " + t.getMessage());
+        }
 
         hookManager.hook(
                 inputMethodServiceClass,
@@ -281,9 +447,11 @@ public class MainHook extends XposedModule {
                 new Class<?>[]{EditorInfo.class, boolean.class},
                 MethodHook.after(param -> {
                     InputMethodService ims = (InputMethodService) param.getThisObject();
+                    reportActivationHeartbeatAsync(ims.getApplicationContext(), false);
                     if (ims.getCurrentInputConnection() == null) {
                         return;
                     }
+                    tn.eluea.kgpt.features.vision.GboardVisionCoordinator.getInstance().onStartInput(ims);
 
                     Class<?> newInputConnectionClass = ims.getCurrentInputConnection().getClass();
                     long currentTime = System.currentTimeMillis();
@@ -308,46 +476,61 @@ public class MainHook extends XposedModule {
                     lastHookTime = currentTime;
                 })
         );
+
+        try {
+            deoptimizeIfPossible(HookManager.findMethod(inputMethodServiceClass,
+                    "onComputeInsets", new Class<?>[]{InputMethodService.Insets.class}));
+            hookManager.hook(
+                    inputMethodServiceClass,
+                    "onComputeInsets",
+                    new Class<?>[]{InputMethodService.Insets.class},
+                    MethodHook.after(param -> {
+                        if (param.getArgs().length > 0 && param.getArgs()[0] != null) {
+                            tn.eluea.kgpt.features.vision.GboardVisionCoordinator.getInstance()
+                                    .onComputeInsets(param.getThisObject(), param.getArgs()[0]);
+                        }
+                    })
+            );
+        } catch (Throwable t) {
+            MainHook.log("onComputeInsets hook skipped: " + t.getMessage());
+        }
+
         MainHook.log("Done hooking InputMethodService : " + inputMethodServiceClass.getName());
     }
 
     @SuppressLint("ObsoleteSdkInt")
     private void hookInputConnection() {
         lastHookedICMembers.clear();
-        MethodHook conditionalGate = MethodHook.before(param -> {
-            if (IMSController.getInstance().isInputLocked()) {
-                param.setResult(false);
-            }
-        });
+        java.util.function.BooleanSupplier lockCheck = () -> IMSController.getInstance().isInputLocked();
 
-        hookManager.hook(inputConnectionClass, "commitText",
-                new Class<?>[]{CharSequence.class, int.class}, conditionalGate);
-        hookManager.hook(inputConnectionClass, "commitCorrection",
-                new Class<?>[]{android.view.inputmethod.CorrectionInfo.class}, conditionalGate);
-        hookManager.hook(inputConnectionClass, "commitCompletion",
-                new Class<?>[]{android.view.inputmethod.CompletionInfo.class}, conditionalGate);
-        hookManager.hook(inputConnectionClass, "setComposingText",
-                new Class<?>[]{CharSequence.class, int.class}, conditionalGate);
-        hookManager.hook(inputConnectionClass, "finishComposingText",
-                new Class<?>[]{}, conditionalGate);
-        hookManager.hook(inputConnectionClass, "deleteSurroundingText",
-                new Class<?>[]{int.class, int.class}, conditionalGate);
+        hookManager.hookBeforeGate(inputConnectionClass, "commitText",
+                new Class<?>[]{CharSequence.class, int.class}, lockCheck, Boolean.FALSE);
+        hookManager.hookBeforeGate(inputConnectionClass, "commitCorrection",
+                new Class<?>[]{android.view.inputmethod.CorrectionInfo.class}, lockCheck, Boolean.FALSE);
+        hookManager.hookBeforeGate(inputConnectionClass, "commitCompletion",
+                new Class<?>[]{android.view.inputmethod.CompletionInfo.class}, lockCheck, Boolean.FALSE);
+        hookManager.hookBeforeGate(inputConnectionClass, "setComposingText",
+                new Class<?>[]{CharSequence.class, int.class}, lockCheck, Boolean.FALSE);
+        hookManager.hookBeforeGate(inputConnectionClass, "finishComposingText",
+                new Class<?>[]{}, lockCheck, Boolean.FALSE);
+        hookManager.hookBeforeGate(inputConnectionClass, "deleteSurroundingText",
+                new Class<?>[]{int.class, int.class}, lockCheck, Boolean.FALSE);
 
         if (Build.VERSION.SDK_INT >= 24) {
-            hookManager.hook(inputConnectionClass, "deleteSurroundingTextInCodePoints",
-                    new Class<?>[]{int.class, int.class}, conditionalGate);
+            hookManager.hookBeforeGate(inputConnectionClass, "deleteSurroundingTextInCodePoints",
+                    new Class<?>[]{int.class, int.class}, lockCheck, Boolean.FALSE);
         }
         if (Build.VERSION.SDK_INT >= 33) {
-            hookManager.hook(inputConnectionClass, "commitText",
+            hookManager.hookBeforeGate(inputConnectionClass, "commitText",
                     new Class<?>[]{CharSequence.class, int.class,
                             android.view.inputmethod.TextAttribute.class},
-                    conditionalGate);
+                    lockCheck, Boolean.FALSE);
         }
         if (Build.VERSION.SDK_INT >= 34) {
-            hookManager.hook(inputConnectionClass, "replaceText",
+            hookManager.hookBeforeGate(inputConnectionClass, "replaceText",
                     new Class<?>[]{int.class, int.class, CharSequence.class, int.class,
                             android.view.inputmethod.TextAttribute.class},
-                    conditionalGate);
+                    lockCheck, Boolean.FALSE);
         }
 
         // Snapshot exactly which Members got hooked for precise unhook later
@@ -371,7 +554,9 @@ public class MainHook extends XposedModule {
             if (member instanceof java.lang.reflect.Executable && getInstance() != null) {
                 getInstance().deoptimize((java.lang.reflect.Executable) member);
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            MainHook.log("deoptimize skipped for " + (member != null ? member.getName() : "null") + ": " + t.getMessage());
+        }
     }
 
     public static void logST() {

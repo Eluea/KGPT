@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 
 <!--
   ~ Copyright (c) 2025 Amr Aldeeb @Eluea
@@ -98,10 +98,10 @@
         android:layout_marginTop="20dp"
         android:hint="@string/hint_trigger_symbol"
         app:boxBackgroundMode="outline"
-        app:boxCornerRadiusBottomEnd="12dp"
-        app:boxCornerRadiusBottomStart="12dp"
-        app:boxCornerRadiusTopEnd="12dp"
-        app:boxCornerRadiusTopStart="12dp">
+        app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_dialog"
+        app:boxCornerRadiusBottomStart="@dimen/radius_input_in_dialog"
+        app:boxCornerRadiusTopEnd="@dimen/radius_input_in_dialog"
+        app:boxCornerRadiusTopStart="@dimen/radius_input_in_dialog">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/et_symbol"
@@ -119,7 +119,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         app:cardBackgroundColor="?attr/colorSurfaceVariant"
-        app:cardCornerRadius="12dp"
+        app:cardCornerRadius="@dimen/radius_card_in_card"
         app:cardElevation="0dp">
 
         <LinearLayout
@@ -151,38 +151,77 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="24dp"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_reset"
+            style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="0dp"
             android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:maxLines="1"
+            android:minWidth="0dp"
+            android:paddingHorizontal="6dp"
+            android:singleLine="true"
             android:text="@string/btn_reset"
             android:textAllCaps="false"
-            style="@style/Widget.Material3.Button.TonalButton"
-            app:cornerRadius="12dp" />
+            app:autoSizeMaxTextSize="14sp"
+            app:autoSizeMinTextSize="11sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform"
+            app:cornerRadius="@dimen/radius_btn_in_dialog" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_cancel"
+            style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="0dp"
             android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
-            android:layout_marginStart="8dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:maxLines="1"
+            android:minWidth="0dp"
+            android:paddingHorizontal="6dp"
+            android:singleLine="true"
             android:text="@string/btn_cancel"
             android:textAllCaps="false"
-            style="@style/Widget.Material3.Button.TonalButton"
-            app:cornerRadius="12dp" />
+            app:autoSizeMaxTextSize="14sp"
+            app:autoSizeMinTextSize="11sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform"
+            app:cornerRadius="@dimen/radius_btn_in_dialog" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_save"
             android:layout_width="0dp"
             android:layout_height="48dp"
             android:layout_weight="1"
-            android:layout_marginStart="8dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:maxLines="1"
+            android:minWidth="0dp"
+            android:paddingHorizontal="6dp"
+            android:singleLine="true"
             android:text="@string/btn_save"
             android:textAllCaps="false"
+            android:textColor="?attr/colorOnPrimary"
+            app:autoSizeMaxTextSize="14sp"
+            app:autoSizeMinTextSize="11sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform"
             app:backgroundTint="?attr/colorPrimary"
-            app:cornerRadius="12dp" />
+            app:cornerRadius="@dimen/radius_btn_in_dialog" />
     </LinearLayout>
 </LinearLayout>

@@ -36,16 +36,16 @@ public class LanguageSelectionActivity extends AppCompatActivity implements Lang
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        MaterialYouManager.getInstance(this).applyTheme(this);
         super.onCreate(savedInstanceState);
 
-        // Apply theme using MaterialYouManager as used in other activities
-
         setContentView(R.layout.activity_language_selection);
+        tn.eluea.kgpt.ui.main.BottomSheetHelper.prepareEdgeToEdgeWindow(getWindow(), this);
 
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
         if (getSupportActionBar() != null) {
-            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+            getSupportActionBar().setDisplayHomeAsUpEnabled(false);
             getSupportActionBar().setDisplayShowTitleEnabled(true);
         }
 
@@ -56,6 +56,7 @@ public class LanguageSelectionActivity extends AppCompatActivity implements Lang
         List<LanguageItem> languages = getLanguages();
         adapter = new LanguageAdapter(this, languages, this);
         rvLanguages.setAdapter(adapter);
+        tn.eluea.kgpt.ui.view.WinterModeHelper.attach(this);
 
         etSearch.addTextChangedListener(new TextWatcher() {
             @Override
@@ -79,7 +80,8 @@ public class LanguageSelectionActivity extends AppCompatActivity implements Lang
         // Let's replicate what was in SettingsFragment
         String[] languagesArray = getResources().getStringArray(R.array.languages_list);
         String[] languageCodes = new String[] {
-                "ar", "en", "fr", "es", "de", "it", "ru", "tr", "zh", "ja", "ko", "hi", "pt", "in", "bn", "vi", "th"
+                "ar", "en", "fr", "es", "de", "it", "ru", "tr", "zh", "ja", "ko", "hi", "pt", "in", "bn", "vi", "th",
+                "nl", "pl", "sw", "ur"
         };
 
         String currentLangCode = LocaleHelper.getLanguage(this);
@@ -141,7 +143,7 @@ public class LanguageSelectionActivity extends AppCompatActivity implements Lang
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == android.R.id.home) {
-            onBackPressed();
+            getOnBackPressedDispatcher().onBackPressed();
             return true;
         }
         return super.onOptionsItemSelected(item);

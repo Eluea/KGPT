@@ -114,7 +114,7 @@ public class CatPeekManager {
      * Show the cat with animation (slide up from behind card)
      */
     private void showCat() {
-        if (catView == null || isCatVisible)
+        if (catView == null || isCatVisible || tn.eluea.kgpt.util.MotionSystem.shouldReduceMotion(context))
             return;
 
         isCatVisible = true;
@@ -181,8 +181,9 @@ public class CatPeekManager {
     private void onCatCaught() {
         Log.d("CatPeek", "Cat caught! Showing bottom sheet...");
 
-        // Hide cat immediately
-        handler.removeCallbacksAndMessages(null);
+        // Hide cat immediately without wiping unrelated callbacks
+        handler.removeCallbacks(peekRunnable);
+        handler.removeCallbacks(hideCatRunnable);
         if (catView != null) {
             catView.setVisibility(View.GONE);
         }

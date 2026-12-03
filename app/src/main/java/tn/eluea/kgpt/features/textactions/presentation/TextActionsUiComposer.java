@@ -10,8 +10,6 @@ package tn.eluea.kgpt.features.textactions.presentation;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
-import android.content.SharedPreferences;
-import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
@@ -30,10 +28,16 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.core.content.ContextCompat;
+
+import com.google.android.material.color.MaterialColors;
+
 import java.util.List;
 
 import tn.eluea.kgpt.R;
 import tn.eluea.kgpt.features.textactions.domain.TextAction;
+import tn.eluea.kgpt.ui.main.BottomSheetHelper;
+import tn.eluea.kgpt.util.MotionSystem;
 
 public class TextActionsUiComposer {
 
@@ -62,6 +66,8 @@ public class TextActionsUiComposer {
         void onCopyClicked();
 
         void onTranslateClicked();
+
+        void onRetryClicked();
     }
 
     private final Context context;
@@ -83,11 +89,8 @@ public class TextActionsUiComposer {
      * Detect current theme mode: Light, Dark, or AMOLED
      */
     private int detectTheme(Context context) {
-        SharedPreferences prefs = context.getSharedPreferences("keyboard_gpt_ui", Context.MODE_PRIVATE);
-        boolean isAmoled = prefs.getBoolean("amoled_mode", false);
-
-        int nightModeFlags = context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-        boolean isDarkMode = nightModeFlags == Configuration.UI_MODE_NIGHT_YES;
+        boolean isDarkMode = BottomSheetHelper.isDarkMode(context);
+        boolean isAmoled = BottomSheetHelper.isAmoledMode(context);
 
         if (isDarkMode && isAmoled) {
             return THEME_AMOLED;
@@ -102,93 +105,77 @@ public class TextActionsUiComposer {
      * Get background color based on current theme
      */
     private int getBackgroundColor() {
-        switch (currentTheme) {
-            case THEME_AMOLED:
-                return Color.BLACK;
-            case THEME_DARK:
-                return Color.parseColor("#1C2026"); // Dark blue-grey
-            default: // THEME_LIGHT
-                TypedValue typedValue = new TypedValue();
-                context.getTheme().resolveAttribute(com.google.android.material.R.attr.colorSurfaceContainer,
-                        typedValue, true);
-                return typedValue.data;
+        if (currentTheme == THEME_AMOLED) {
+            return ContextCompat.getColor(context, R.color.surface_amoled);
         }
+        int fallback = ContextCompat.getColor(context,
+                currentTheme == THEME_DARK ? R.color.surface_dark : R.color.surface_light);
+        return MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorSurfaceContainer, fallback);
     }
 
     /**
      * Get text color based on current theme
      */
     private int getOnSurfaceColor() {
-        switch (currentTheme) {
-            case THEME_AMOLED:
-            case THEME_DARK:
-                return Color.WHITE;
-            default: // THEME_LIGHT
-                TypedValue typedValue = new TypedValue();
-                context.getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurface, typedValue,
-                        true);
-                return typedValue.data;
-        }
+        int fallback = ContextCompat.getColor(context,
+                currentTheme == THEME_LIGHT ? R.color.text_primary_light : R.color.text_primary_dark);
+        return MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOnSurface, fallback);
     }
 
     /**
      * Get secondary text color based on current theme
      */
     private int getOnSurfaceVariantColor() {
-        switch (currentTheme) {
-            case THEME_AMOLED:
-                return Color.parseColor("#B3FFFFFF"); // 70% white
-            case THEME_DARK:
-                return Color.parseColor("#B2BEC3"); // Light grey
-            default: // THEME_LIGHT
-                TypedValue typedValue = new TypedValue();
-                context.getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant,
-                        typedValue, true);
-                return typedValue.data;
-        }
+        int fallback = ContextCompat.getColor(context,
+                currentTheme == THEME_LIGHT ? R.color.text_secondary_light : R.color.text_secondary_dark);
+        return MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOnSurfaceVariant, fallback);
     }
 
     /**
      * Get divider/outline color based on current theme
      */
     private int getOutlineColor() {
-        switch (currentTheme) {
-            case THEME_AMOLED:
-                return Color.parseColor("#33FFFFFF"); // 20% white
-            case THEME_DARK:
-                return Color.parseColor("#3D4852"); // Dark grey
-            default: // THEME_LIGHT
-                TypedValue typedValue = new TypedValue();
-                context.getTheme().resolveAttribute(com.google.android.material.R.attr.colorOutlineVariant, typedValue,
-                        true);
-                return typedValue.data;
+        if (currentTheme == THEME_AMOLED) {
+            return ContextCompat.getColor(context, R.color.divider_amoled);
         }
+        int fallback = ContextCompat.getColor(context,
+                currentTheme == THEME_DARK ? R.color.divider_dark : R.color.divider_light);
+        return MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOutlineVariant, fallback);
     }
 
     /**
      * Get primary/accent color based on current theme
      */
     private int getPrimaryColor() {
-        TypedValue typedValue = new TypedValue();
-        context.getTheme().resolveAttribute(androidx.appcompat.R.attr.colorPrimary, typedValue, true);
-        return typedValue.data;
+        return MaterialColors.getColor(context,
+                androidx.appcompat.R.attr.colorPrimary,
+                ContextCompat.getColor(context, R.color.primary));
+    }
+
+    /**
+     * Get on-primary color for accented buttons
+     */
+    private int getOnPrimaryColor() {
+        return MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOnPrimary,
+                Color.WHITE);
     }
 
     /**
      * Get surface variant color for buttons
      */
     private int getSurfaceVariantColor() {
-        switch (currentTheme) {
-            case THEME_AMOLED:
-                return Color.parseColor("#1A1A1A"); // Very dark grey
-            case THEME_DARK:
-                return Color.parseColor("#2D3436"); // Dark grey
-            default: // THEME_LIGHT
-                TypedValue typedValue = new TypedValue();
-                context.getTheme().resolveAttribute(com.google.android.material.R.attr.colorSurfaceVariant, typedValue,
-                        true);
-                return typedValue.data;
+        if (currentTheme == THEME_AMOLED) {
+            return ContextCompat.getColor(context, R.color.surface_amoled_highest);
         }
+        int fallback = ContextCompat.getColor(context,
+                currentTheme == THEME_DARK ? R.color.surface_variant_dark : R.color.surface_variant);
+        return MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorSurfaceContainerHigh, fallback);
     }
 
     /**
@@ -197,11 +184,11 @@ public class TextActionsUiComposer {
     private int getScrimColor() {
         switch (currentTheme) {
             case THEME_AMOLED:
-                return Color.parseColor("#CC000000"); // 80% black for AMOLED
+                return 0xCC000000;
             case THEME_DARK:
-                return Color.parseColor("#99000000"); // 60% black for dark
-            default: // THEME_LIGHT
-                return Color.parseColor("#80000000"); // 50% black for light
+                return 0x99000000;
+            default:
+                return 0x80000000;
         }
     }
 
@@ -242,7 +229,8 @@ public class TextActionsUiComposer {
         GradientDrawable background = new GradientDrawable();
         background.setShape(GradientDrawable.RECTANGLE);
         background.setColor(getBackgroundColor());
-        background.setCornerRadius(dp(20));
+        background.setCornerRadius(context.getResources().getDimensionPixelSize(
+                tn.eluea.kgpt.R.dimen.radius_card_section));
         background.setStroke(dp(1), getOutlineColor());
         return background;
     }
@@ -250,6 +238,7 @@ public class TextActionsUiComposer {
     public void showMainMenu(List<TextAction> actions,
             List<tn.eluea.kgpt.features.textactions.domain.CustomTextAction> customActions,
             boolean showLabels) {
+        cancelLoading();
         cardContentContainer.removeAllViews();
 
         LinearLayout container = new LinearLayout(context);
@@ -280,6 +269,8 @@ public class TextActionsUiComposer {
         HorizontalScrollView scrollView = new HorizontalScrollView(context);
         scrollView.setHorizontalScrollBarEnabled(false);
         scrollView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scrollView.setHorizontalFadingEdgeEnabled(true);
+        scrollView.setFadingEdgeLength(dpToPx(24));
         scrollView.addView(actionsContainer);
 
         container.addView(scrollView);
@@ -289,6 +280,12 @@ public class TextActionsUiComposer {
     public void animateIn() {
         if (menuCard == null)
             return;
+        if (MotionSystem.shouldReduceMotion(context)) {
+            menuCard.setAlpha(1f);
+            menuCard.setScaleX(1f);
+            menuCard.setScaleY(1f);
+            return;
+        }
         menuCard.setAlpha(0f);
         menuCard.setScaleX(0.8f);
         menuCard.setScaleY(0.8f);
@@ -302,7 +299,7 @@ public class TextActionsUiComposer {
     }
 
     public void animateOut(Runnable endAction) {
-        if (menuCard == null) {
+        if (menuCard == null || MotionSystem.shouldReduceMotion(context)) {
             if (endAction != null)
                 endAction.run();
             return;
@@ -316,14 +313,16 @@ public class TextActionsUiComposer {
                 .start();
     }
 
-    // ... (Adding other UI methods: showLoading, showResult, showLanguageSelector)
-
     private View createActionButton(TextAction action, boolean showLabel) {
         LinearLayout button = new LinearLayout(context);
         button.setOrientation(LinearLayout.VERTICAL);
         button.setGravity(Gravity.CENTER);
         button.setPadding(dp(14), dp(10), dp(14), dp(10));
+        button.setMinimumWidth(dp(48));
+        button.setMinimumHeight(dp(48));
         button.setClickable(true);
+        button.setFocusable(true);
+        button.setContentDescription(action.getLabel(context));
         button.setBackgroundResource(getSelectableItemBackground());
 
         ImageView icon = new ImageView(context);
@@ -364,7 +363,11 @@ public class TextActionsUiComposer {
         button.setOrientation(LinearLayout.VERTICAL);
         button.setGravity(Gravity.CENTER);
         button.setPadding(dp(14), dp(10), dp(14), dp(10));
+        button.setMinimumWidth(dp(48));
+        button.setMinimumHeight(dp(48));
         button.setClickable(true);
+        button.setFocusable(true);
+        button.setContentDescription(action.name);
         button.setBackgroundResource(getSelectableItemBackground());
 
         ImageView icon = new ImageView(context);
@@ -397,14 +400,19 @@ public class TextActionsUiComposer {
         LinearLayout button = new LinearLayout(context);
         button.setOrientation(LinearLayout.VERTICAL);
         button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(14), dp(10), dp(14), dp(10));
+        button.setPadding(dp(14), dp(13), dp(14), dp(13));
+        button.setMinimumWidth(dp(48));
+        button.setMinimumHeight(dp(48));
         button.setClickable(true);
+        button.setFocusable(true);
+        button.setContentDescription(context.getString(R.string.cd_close));
         button.setBackgroundResource(getSelectableItemBackground());
 
         ImageView icon = new ImageView(context);
         icon.setLayoutParams(new LinearLayout.LayoutParams(dp(22), dp(22)));
         icon.setImageResource(android.R.drawable.ic_menu_close_clear_cancel);
         icon.setColorFilter(getOnSurfaceVariantColor());
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         button.addView(icon);
 
         button.setOnClickListener(v -> listener.onCloseClicked());
@@ -421,6 +429,7 @@ public class TextActionsUiComposer {
     }
 
     public void showLoading() {
+        cancelLoading();
         cardContentContainer.removeAllViews();
 
         LinearLayout loadingView = new LinearLayout(context);
@@ -430,7 +439,7 @@ public class TextActionsUiComposer {
         loadingView.setMinimumWidth(dp(200));
 
         TextView generatingText = new TextView(context);
-        generatingText.setText("Generating...");
+        generatingText.setText(context.getString(R.string.text_action_generating));
         generatingText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         generatingText.setTextColor(getOnSurfaceColor());
         generatingText.setGravity(Gravity.CENTER);
@@ -438,7 +447,9 @@ public class TextActionsUiComposer {
 
         cardContentContainer.addView(loadingView);
 
-        generatingText.post(() -> startWaveAnimation(generatingText));
+        if (!MotionSystem.shouldReduceMotion(context)) {
+            generatingText.post(() -> startWaveAnimation(generatingText));
+        }
     }
 
     private void startWaveAnimation(TextView textView) {
@@ -481,6 +492,10 @@ public class TextActionsUiComposer {
     }
 
     private int dp(int dp) {
+        return dpToPx(dp);
+    }
+
+    private int dpToPx(int dp) {
         return (int) TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP,
                 dp,
@@ -501,7 +516,16 @@ public class TextActionsUiComposer {
         container.setOrientation(LinearLayout.VERTICAL);
         container.setPadding(dp(16), dp(16), dp(16), dp(16));
 
-        ScrollView textScroll = new ScrollView(context);
+        final int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
+        final int maxHeight = (int) (screenHeight * 0.45f);
+
+        ScrollView textScroll = new ScrollView(context) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                int cappedHeightSpec = MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST);
+                super.onMeasure(widthMeasureSpec, cappedHeightSpec);
+            }
+        };
         textScroll.setFillViewport(true);
 
         TextView resultText = new TextView(context);
@@ -512,22 +536,10 @@ public class TextActionsUiComposer {
         resultText.setTextIsSelectable(true);
         textScroll.addView(resultText);
 
-        int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
-        int maxHeight = (int) (screenHeight * 0.45);
-
         LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        scrollParams.weight = 1.0f;
         container.addView(textScroll, scrollParams);
-
-        textScroll.post(() -> {
-            if (textScroll.getHeight() > maxHeight) {
-                ViewGroup.LayoutParams lp = textScroll.getLayoutParams();
-                lp.height = maxHeight;
-                textScroll.setLayoutParams(lp);
-            }
-        });
 
         // Divider
         View divider = new View(context);
@@ -536,20 +548,33 @@ public class TextActionsUiComposer {
         divParams.setMargins(0, dp(12), 0, dp(12));
         container.addView(divider, divParams);
 
-        // Buttons
-        // Row 1
+        // Read-only hint above action buttons
+        if (isReadonly) {
+            TextView readonlyHint = new TextView(context);
+            readonlyHint.setText(context.getString(R.string.text_action_readonly_hint));
+            readonlyHint.setTextColor(getOnSurfaceVariantColor());
+            readonlyHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            readonlyHint.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            hintParams.bottomMargin = dp(10);
+            container.addView(readonlyHint, hintParams);
+        }
+
+        // Row 1: Replace & Append (editable targets only)
         if (!isReadonly) {
             LinearLayout row1 = new LinearLayout(context);
             row1.setOrientation(LinearLayout.HORIZONTAL);
             row1.setGravity(Gravity.CENTER);
 
-            row1.addView(createButton("Replace", v -> listener.onReplaceClicked()),
+            row1.addView(createButton(context.getString(R.string.text_action_replace), v -> listener.onReplaceClicked()),
                     new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
             View s1 = new View(context);
             row1.addView(s1, new LinearLayout.LayoutParams(dp(8), dp(1)));
 
-            row1.addView(createButton("Append", v -> listener.onAppendClicked()),
+            row1.addView(createButton(context.getString(R.string.text_action_append), v -> listener.onAppendClicked()),
                     new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
             container.addView(row1);
@@ -558,18 +583,23 @@ public class TextActionsUiComposer {
             container.addView(sRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)));
         }
 
-        // Row 2
+        // Row 2: Translate & Copy
         LinearLayout row2 = new LinearLayout(context);
         row2.setOrientation(LinearLayout.HORIZONTAL);
         row2.setGravity(Gravity.CENTER);
 
-        row2.addView(createButton("Translate", v -> listener.onTranslateClicked()),
+        row2.addView(createButton(context.getString(R.string.text_action_translate), v -> listener.onTranslateClicked()),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         View s2 = new View(context);
         row2.addView(s2, new LinearLayout.LayoutParams(dp(8), dp(1)));
 
-        row2.addView(createButton("Copy", v -> listener.onCopyClicked()),
+        TextView copyBtn = createButton(context.getString(R.string.text_action_copy), null);
+        copyBtn.setOnClickListener(v -> {
+            listener.onCopyClicked();
+            copyBtn.setText(context.getString(R.string.text_action_copied));
+        });
+        row2.addView(copyBtn,
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         container.addView(row2);
@@ -582,7 +612,7 @@ public class TextActionsUiComposer {
         LinearLayout row3 = new LinearLayout(context);
         row3.setOrientation(LinearLayout.HORIZONTAL);
         row3.setGravity(Gravity.CENTER);
-        row3.addView(createButton("Close", v -> listener.onCloseClicked()),
+        row3.addView(createButton(context.getString(R.string.text_action_close), v -> listener.onCloseClicked()),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         container.addView(row3);
@@ -590,7 +620,78 @@ public class TextActionsUiComposer {
         cardContentContainer.addView(container);
     }
 
+    public void showError(String errorMessage) {
+        cancelLoading();
+        cardContentContainer.removeAllViews();
+
+        LinearLayout container = new LinearLayout(context);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(16), dp(16), dp(16), dp(16));
+        container.setMinimumWidth(dp(240));
+
+        TextView errorTv = new TextView(context);
+        errorTv.setText(errorMessage);
+        errorTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        int errorColor = MaterialColors.getColor(context,
+                androidx.appcompat.R.attr.colorError,
+                ContextCompat.getColor(context, R.color.error));
+        errorTv.setTextColor(errorColor);
+        errorTv.setLineSpacing(dp(3), 1.0f);
+        container.addView(errorTv, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        View divider = new View(context);
+        divider.setBackgroundColor(getOutlineColor());
+        LinearLayout.LayoutParams divParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        divParams.setMargins(0, dp(12), 0, dp(12));
+        container.addView(divider, divParams);
+
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+
+        TextView retryBtn = createPrimaryButton(
+                context.getString(R.string.text_action_retry),
+                v -> listener.onRetryClicked());
+        row.addView(retryBtn,
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        View spacer = new View(context);
+        row.addView(spacer, new LinearLayout.LayoutParams(dp(8), dp(1)));
+
+        TextView closeBtn = createButton(
+                context.getString(R.string.text_action_close),
+                v -> listener.onCloseClicked());
+        row.addView(closeBtn,
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        container.addView(row);
+        cardContentContainer.addView(container);
+    }
+
+    /**
+     * Extracts clean English/target language name when formatted as "العربية (Arabic)" -> "Arabic",
+     * or returns the trimmed raw string if no parentheses are present.
+     */
+    public static String extractCleanLanguageName(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        int open = raw.indexOf('(');
+        int close = raw.lastIndexOf(')');
+        if (open >= 0 && close > open + 1) {
+            String inside = raw.substring(open + 1, close).trim();
+            if (!inside.isEmpty()) {
+                return inside;
+            }
+        }
+        return raw.trim();
+    }
+
     public void showLanguageSelector(List<String> languages) {
+        cancelLoading();
         cardContentContainer.removeAllViews();
 
         LinearLayout container = new LinearLayout(context);
@@ -599,7 +700,7 @@ public class TextActionsUiComposer {
         container.setPadding(dp(0), dp(8), dp(0), dp(8));
 
         TextView header = new TextView(context);
-        header.setText("Select Language");
+        header.setText(context.getString(R.string.text_action_select_language));
         header.setTextColor(getOnSurfaceColor());
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         header.setGravity(Gravity.CENTER);
@@ -616,9 +717,13 @@ public class TextActionsUiComposer {
             langItem.setTextColor(getOnSurfaceColor());
             langItem.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
             langItem.setPadding(dp(24), dp(12), dp(24), dp(12));
+            langItem.setMinimumHeight(dp(48));
+            langItem.setGravity(Gravity.CENTER_VERTICAL);
             langItem.setBackgroundResource(getSelectableItemBackground());
             langItem.setClickable(true);
-            langItem.setOnClickListener(v -> listener.onLanguageSelected(lang));
+            langItem.setFocusable(true);
+            final String cleanLang = extractCleanLanguageName(lang);
+            langItem.setOnClickListener(v -> listener.onLanguageSelected(cleanLang));
             list.addView(langItem);
         }
 
@@ -634,11 +739,13 @@ public class TextActionsUiComposer {
         container.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
 
         TextView cancelBtn = new TextView(context);
-        cancelBtn.setText("Cancel");
+        cancelBtn.setText(context.getString(R.string.cancel));
         cancelBtn.setTextColor(getOnSurfaceVariantColor());
         cancelBtn.setGravity(Gravity.CENTER);
-        cancelBtn.setPadding(0, dp(12), 0, dp(8));
+        cancelBtn.setPadding(0, dp(12), 0, dp(12));
+        cancelBtn.setMinimumHeight(dp(48));
         cancelBtn.setClickable(true);
+        cancelBtn.setFocusable(true);
         cancelBtn.setBackgroundResource(getSelectableItemBackground());
         cancelBtn.setOnClickListener(v -> listener.onCancelLanguageSelection());
         container.addView(cancelBtn);
@@ -646,22 +753,50 @@ public class TextActionsUiComposer {
         cardContentContainer.addView(container);
     }
 
-    private View createButton(String text, View.OnClickListener listener) {
+    private TextView createButton(String text, View.OnClickListener clickListener) {
         TextView btn = new TextView(context);
         btn.setText(text);
         btn.setTextColor(getOnSurfaceColor());
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         btn.setGravity(Gravity.CENTER);
-        btn.setPadding(dp(12), dp(10), dp(12), dp(10));
+        btn.setPadding(dp(12), dp(12), dp(12), dp(12));
+        btn.setMinimumHeight(dp(44));
 
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(getSurfaceVariantColor());
-        bg.setCornerRadius(dp(8));
+        bg.setCornerRadius(context.getResources().getDimensionPixelSize(
+                tn.eluea.kgpt.R.dimen.radius_input_in_nested));
         bg.setStroke(dp(1), getOutlineColor());
         btn.setBackground(bg);
 
         btn.setClickable(true);
-        btn.setOnClickListener(listener);
+        btn.setFocusable(true);
+        if (clickListener != null) {
+            btn.setOnClickListener(clickListener);
+        }
+        return btn;
+    }
+
+    private TextView createPrimaryButton(String text, View.OnClickListener clickListener) {
+        TextView btn = new TextView(context);
+        btn.setText(text);
+        btn.setTextColor(getOnPrimaryColor());
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        btn.setGravity(Gravity.CENTER);
+        btn.setPadding(dp(12), dp(12), dp(12), dp(12));
+        btn.setMinimumHeight(dp(44));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(getPrimaryColor());
+        bg.setCornerRadius(context.getResources().getDimensionPixelSize(
+                tn.eluea.kgpt.R.dimen.radius_input_in_nested));
+        btn.setBackground(bg);
+
+        btn.setClickable(true);
+        btn.setFocusable(true);
+        if (clickListener != null) {
+            btn.setOnClickListener(clickListener);
+        }
         return btn;
     }
 }

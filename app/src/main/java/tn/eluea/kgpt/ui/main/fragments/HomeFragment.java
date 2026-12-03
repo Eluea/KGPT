@@ -60,10 +60,37 @@ public class HomeFragment extends Fragment {
     private static final String PREF_THEME = "theme_mode";
 
     // P6/I2: service state is owned by LSPosedHelper (single listener);
-    // this fragment just mirrors it for the status card.
+    // this fragment mirrors it AND runs a real-time PING/PONG handshake with
+    // active hooked keyboards so the card updates instantaneously.
     private static volatile boolean isServiceBoundActive = false;
+    private static volatile long sLastLivePongMs = 0L;
     private static XposedService sXposedService = null;
     private static java.lang.ref.WeakReference<HomeFragment> sCurrentInstance = new java.lang.ref.WeakReference<>(null);
+
+    private static final String ACTION_MODULE_STATUS_PING = "tn.eluea.kgpt.ACTION_MODULE_STATUS_PING";
+    private static final String ACTION_MODULE_STATUS_PONG = "tn.eluea.kgpt.ACTION_MODULE_STATUS_PONG";
+
+    private boolean pongReceiverRegistered = false;
+    private final android.content.BroadcastReceiver pongReceiver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || !ACTION_MODULE_STATUS_PONG.equals(intent.getAction())) {
+                return;
+            }
+            long now = System.currentTimeMillis();
+            sLastLivePongMs = now;
+            if (SPManager.isReady()) {
+                String pkg = intent.getStringExtra("pkg");
+                SPManager.getInstance().getConfigClient()
+                        .putString("module_activation_heartbeat", String.valueOf(now));
+                if (pkg != null && !pkg.isEmpty()) {
+                    SPManager.getInstance().getConfigClient()
+                            .putString("module_activation_process", pkg);
+                }
+            }
+            updateUI();
+        }
+    };
 
     private final Runnable onBind = () -> {
         isServiceBoundActive = true;
@@ -103,6 +130,13 @@ public class HomeFragment extends Fragment {
     private CatPeekManager catPeekManager;
 
     private int moduleStatus = STATUS_NOT_ACTIVE;
+    private int lastRenderedStatus = -1;
+    private String lastRenderedVersion = null;
+    private String lastRenderedEngine = null;
+
+    private final java.util.concurrent.ExecutorService backgroundStatusExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final Runnable deferredStatusRefreshRunnable = this::refreshStatusAsync;
 
     private static final String[][] SEARCH_ENGINES = {
             { "duckduckgo", "DuckDuckGo" },
@@ -135,32 +169,164 @@ public class HomeFragment extends Fragment {
         rootView = view;
         initViews(view);
         applyAmoledIfNeeded();
-        // applyCandyColorsIfNeeded(); // Removed
         setupClickListeners();
+
+        // Register for live LSPosed XposedService bind/death notifications
+        tn.eluea.kgpt.util.LSPosedHelper.addServiceBindListener(onBind, onDeath);
+        registerPongReceiver();
+
+        if (SPManager.isReady()) {
+            SPManager.getInstance().getConfigClient().registerListener(
+                    "module_activation_heartbeat",
+                    (key, newValue) -> {
+                        if (isAdded() && getActivity() != null) {
+                            getActivity().runOnUiThread(this::updateUI);
+                        }
+                    });
+        }
+
+        pingHookedKeyboardsAsync();
         updateUI();
 
-        // Delayed checks to catch async LSPosed Service binding
-        view.postDelayed(this::updateUI, 300);
+        // Delayed checks to catch async LSPosed Service binding or PONG replies
+        view.postDelayed(this::updateUI, 250);
         view.postDelayed(this::updateUI, 1000);
+        view.postDelayed(this::updateUI, 3200);
     }
 
     @Override
     public void onResume() {
         super.onResume();
         sCurrentInstance = new java.lang.ref.WeakReference<>(this);
-        updateUI();
-        // Start cat peek timer
-        if (catPeekManager != null) {
-            catPeekManager.start();
+        if (!isHidden()) {
+            scheduleDeferredStatusRefresh(340L);
+            if (catPeekManager != null) {
+                catPeekManager.start();
+            }
+        }
+    }
+
+    @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (rootView != null) {
+            rootView.removeCallbacks(deferredStatusRefreshRunnable);
+        }
+        if (!hidden && isAdded()) {
+            sCurrentInstance = new java.lang.ref.WeakReference<>(this);
+            // Never block the 260ms dock entrance transition with synchronous Binder/IME IPC
+            // or redundant drawable/text invalidations; refresh off the critical frame path.
+            scheduleDeferredStatusRefresh(340L);
+            if (catPeekManager != null) {
+                catPeekManager.start();
+            }
+        } else if (catPeekManager != null) {
+            catPeekManager.stop();
         }
     }
 
     @Override
     public void onPause() {
+        if (rootView != null) {
+            rootView.removeCallbacks(deferredStatusRefreshRunnable);
+        }
         super.onPause();
         // Stop cat peek timer
         if (catPeekManager != null) {
             catPeekManager.stop();
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (rootView != null) {
+            rootView.removeCallbacks(deferredStatusRefreshRunnable);
+        }
+        tn.eluea.kgpt.util.LSPosedHelper.removeServiceBindListener(onBind, onDeath);
+        unregisterPongReceiver();
+        if (SPManager.isReady()) {
+            SPManager.getInstance().getConfigClient().unregisterListener("module_activation_heartbeat");
+        }
+        super.onDestroyView();
+    }
+
+    private void scheduleDeferredStatusRefresh(long delayMs) {
+        if (rootView != null) {
+            rootView.removeCallbacks(deferredStatusRefreshRunnable);
+            rootView.postDelayed(deferredStatusRefreshRunnable, delayMs);
+        }
+    }
+
+    private void refreshStatusAsync() {
+        if (!isAdded() || isHidden()) return;
+        pingHookedKeyboardsAsync();
+        backgroundStatusExecutor.execute(() -> {
+            if (!isAdded()) return;
+            final int nextStatus = checkModuleStatus();
+            final String nextEngine = SPManager.isReady()
+                    ? getSearchEngineName(SPManager.getInstance().getSearchEngine())
+                    : "DuckDuckGo";
+            androidx.fragment.app.FragmentActivity act = getActivity();
+            if (act != null && !act.isFinishing()) {
+                act.runOnUiThread(() -> applyRenderedHomeState(nextStatus, nextEngine));
+            }
+        });
+    }
+
+    private void pingHookedKeyboardsAsync() {
+        final Context appCtx = getContext() != null ? getContext().getApplicationContext() : null;
+        if (appCtx == null) return;
+        backgroundStatusExecutor.execute(() -> pingHookedKeyboards(appCtx));
+    }
+
+    private void registerPongReceiver() {
+        if (pongReceiverRegistered || !isAdded()) return;
+        try {
+            android.content.IntentFilter filter = new android.content.IntentFilter(ACTION_MODULE_STATUS_PONG);
+            ContextCompat.registerReceiver(requireContext(), pongReceiver, filter, ContextCompat.RECEIVER_EXPORTED);
+            pongReceiverRegistered = true;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void unregisterPongReceiver() {
+        if (!pongReceiverRegistered) return;
+        try {
+            requireContext().unregisterReceiver(pongReceiver);
+        } catch (Throwable ignored) {
+        }
+        pongReceiverRegistered = false;
+    }
+
+    /**
+     * Sends an explicit package-targeted ping to all installed/enabled IMEs.
+     * In addition to eliciting an immediate PONG from any keyboard where MainHook
+     * is active, this explicit broadcast automatically grants Android 11+ AppsFilter
+     * package visibility so the keyboard can reach KGPT's ConfigProvider & InternetService.
+     */
+    private void pingHookedKeyboards(Context ctx) {
+        if (ctx == null) return;
+        try {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm == null) return;
+            java.util.Set<String> targets = new java.util.HashSet<>();
+            java.util.List<android.view.inputmethod.InputMethodInfo> enabled = imm.getEnabledInputMethodList();
+            if (enabled != null) {
+                for (android.view.inputmethod.InputMethodInfo info : enabled) {
+                    if (info != null && info.getPackageName() != null) {
+                        targets.add(info.getPackageName());
+                    }
+                }
+            }
+            for (String pkg : targets) {
+                if (BuildConfig.APPLICATION_ID.equals(pkg)) continue;
+                Intent ping = new Intent(ACTION_MODULE_STATUS_PING);
+                ping.setPackage(pkg);
+                ping.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+                ctx.sendBroadcast(ping);
+            }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -343,28 +509,37 @@ public class HomeFragment extends Fragment {
     }
 
     private void updateUI() {
-        // CRASH GUARD: this runs from postDelayed callbacks and the static
-        // XposedService bind listener — both can fire after the fragment is
-        // detached (fast app close), where requireContext()/getResources()
-        // throw IllegalStateException and kill the process.
         if (!isAdded()) return;
-
-        // Update version
-        tvVersion.setText("v" + BuildConfig.VERSION_NAME);
-
-        // Check module status
-        moduleStatus = checkModuleStatus();
-        updateStatusCard();
-
-        // Update search engine info
-        updateSearchEngineInfo();
+        backgroundStatusExecutor.execute(() -> {
+            if (!isAdded()) return;
+            final int nextStatus = checkModuleStatus();
+            final String nextEngine = SPManager.isReady()
+                    ? getSearchEngineName(SPManager.getInstance().getSearchEngine())
+                    : "DuckDuckGo";
+            androidx.fragment.app.FragmentActivity act = getActivity();
+            if (act != null && !act.isFinishing()) {
+                act.runOnUiThread(() -> applyRenderedHomeState(nextStatus, nextEngine));
+            }
+        });
     }
 
-    private void updateSearchEngineInfo() {
+    private void applyRenderedHomeState(int nextStatus, @androidx.annotation.Nullable String nextEngine) {
         if (!isAdded()) return;
-        if (SPManager.isReady()) {
-            String currentEngine = SPManager.getInstance().getSearchEngine();
-            tvSearchEngine.setText(getSearchEngineName(currentEngine));
+
+        String ver = "v" + BuildConfig.VERSION_NAME;
+        if (!ver.equals(lastRenderedVersion)) {
+            lastRenderedVersion = ver;
+            tvVersion.setText(ver);
+        }
+
+        moduleStatus = nextStatus;
+        if (lastRenderedStatus != nextStatus) {
+            updateStatusCard();
+        }
+
+        if (nextEngine != null && !nextEngine.equals(lastRenderedEngine)) {
+            lastRenderedEngine = nextEngine;
+            tvSearchEngine.setText(nextEngine);
         }
     }
 
@@ -377,16 +552,18 @@ public class HomeFragment extends Fragment {
         // Signal 1 (live): Modern Xposed API (100+) — LSPosed delivers the
         // XposedService binder to this module app ONLY when the module is
         // enabled in the manager.
-        if (isServiceBoundActive || (sXposedService != null && sXposedService.getApiVersion() > 0)
+        if (isServiceBoundActive || (sXposedService != null)
                 || tn.eluea.kgpt.util.LSPosedHelper.isLSPosedActive()) {
             return STATUS_ACTIVE;
         }
 
-        // Signal 2 (ground truth, near-real-time): MainHook only writes this
-        // heartbeat from inside processes where the framework ACTUALLY loaded
-        // the module (e.g. an active keyboard). Covers cases where the
-        // XposedService binder was never delivered to this app instance
-        // (enable-after-launch, daemon restarts, delivery races).
+        // Signal 2 (instant live PING/PONG): active hooked keyboard replied right now
+        if (sLastLivePongMs > 0L && (System.currentTimeMillis() - sLastLivePongMs) < HEARTBEAT_FRESH_MS) {
+            return STATUS_ACTIVE;
+        }
+
+        // Signal 3 (ground truth, persisted): MainHook writes this heartbeat from
+        // inside processes where the framework ACTUALLY loaded the module.
         if (isActivationHeartbeatFresh()) {
             return STATUS_ACTIVE;
         }
@@ -427,6 +604,8 @@ public class HomeFragment extends Fragment {
 
     private void updateStatusCard() {
         if (!isAdded()) return; // delayed callbacks may outlive the fragment
+        if (lastRenderedStatus == moduleStatus) return;
+        lastRenderedStatus = moduleStatus;
         switch (moduleStatus) {
             case STATUS_ACTIVE:
                 statusContainer.setBackgroundResource(R.drawable.bg_status_active);

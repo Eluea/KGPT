@@ -34,6 +34,14 @@
     <string name="blur_tint_color">Blur Tint Color</string>
     <string name="color_saturation">Color Saturation</string>
     <string name="general">General</string>
+    <string name="text_window_title">Text Window</string>
+    <string name="text_window_subtitle">Characters before cursor scanned for triggers (50–5000)</string>
+    <string name="text_window_current_fmt">%1$d characters before cursor</string>
+    <string name="text_window_sheet_desc">Set how many characters before the cursor KGPT reads on each keystroke (50–5000). Lower values reduce memory overhead on older devices; default is 4000.</string>
+    <string name="text_window_btn_default">Reset Default</string>
+    <string name="text_window_btn_close">Close</string>
+    <string name="text_window_range_error">Enter a value between 50 and 5000</string>
+    <string name="text_window_saved">Text window saved: %1$d</string>
     <string name="enable_logging">Enable Logging</string>
     <string name="logging_desc">Disable for better performance</string>
     <string name="backup_exported">Backup exported successfully</string>
@@ -295,6 +303,7 @@
     <string name="action_primary_placeholder">Primary Action</string>
     <string name="action_secondary_placeholder">Secondary</string>
     <string name="title_update_settings">Update Settings</string>
+    <string name="subtitle_update_hero">Release channel &amp; automatic update engine</string>
     <string name="title_auto_updates">Automatic Updates</string>
     <string name="switch_auto_updates">Auto Updates</string>
     <string name="desc_auto_updates">Check automatically</string>
@@ -431,6 +440,15 @@
     <string name="changelog_4_1_5_item4">Downloader overhaul: real formats, true file sizes, original lossless audio, and stale video guard</string>
     <string name="changelog_4_1_5_item5">Custom AI models direct integration and dynamic command trigger examples</string>
     <string name="changelog_4_1_5_item6">Resolved app startup crashes, improved navigation bar, and reduced app size by 8.5MB+</string>
+    <string name="changelog_4_1_6_item1">3D Winter Mode snow physics (enabled by default)</string>
+    <string name="changelog_4_1_6_item2">Optional Split APK downloader (~4.78MB base app)</string>
+    <string name="changelog_4_1_6_item3">Updated all 12 AI providers to latest models</string>
+    <string name="changelog_4_1_6_item4">Fluid M3 spatial transitions &amp; macOS Genie bottom sheets</string>
+    <string name="changelog_4_1_6_item5">Fixed internet proxy timeout, module status &amp; long-text window</string>
+    <string name="changelog_4_2_0_item1">New Gboard Vision feature in Lab</string>
+    <string name="changelog_4_2_0_item2">AI image generation and built-in visual gallery</string>
+    <string name="changelog_4_2_0_item3">Visual interface and user experience improvements</string>
+    <string name="changelog_4_2_0_item4">General performance and stability enhancements</string>
     <string name="msg_ai_no_response_error">No response received. The AI returned empty content.\nHint: You might be using an unregistered trigger/command.</string>
     <string name="hint_search_language">Search languages...</string>
     <string name="msg_theme_updated">Theme updated</string>
@@ -692,4 +710,176 @@
     <string name="title_invalid_model_name">Invalid Model Name</string>
     <string name="msg_restored_restart_fmt">Restored: %1$s. Restart app to apply theme changes.</string>
     <string name="error_prefix_reserved">This prefix is reserved by the system</string>
+    <string name="split_downloader_title">Modular Media Downloader</string>
+    <string name="split_downloader_desc">KGPT ships ultra-light without heavy media engines by default. Install the optional internal Split APK to unlock YouTube/social media downloading, or remove it permanently anytime.</string>
+    <string name="split_downloader_btn_install_auto">Download &amp; Install Split</string>
+    <string name="split_downloader_btn_install_file">Install Local Split APK</string>
+    <string name="split_downloader_installed_toast">Downloader Split installed successfully!</string>
+    <string name="split_downloader_removed_toast">Downloader permanently removed and storage freed!</string>
+    <string name="split_downloader_not_installed_toast">Media Downloader split is not installed. Enable it from KGPT Lab.</string>
+    <string name="split_downloader_incompatible_installed">Installed Media Downloader Split APK does not match this KGPT build. Please reinstall the matching downloader APK.</string>
+    <string name="split_downloader_incompatible_archive">Incompatible Split APK: this file was built for a different KGPT build. Select the downloader-release.apk built alongside this KGPT version.</string>
+    <string name="split_remove_card_title">Permanent Removal (Free Space)</string>
+    <string name="split_remove_card_desc">Completely uninstall the Downloader Split APK, purge yt-dlp/FFmpeg engines, and remove YouTube hooks (%1$s currently used).</string>
+    <string name="split_remove_btn">Remove Downloader Permanently</string>
+    <string name="split_remove_confirm_title">Remove Downloader Permanently?</string>
+    <string name="split_remove_confirm_desc">This will uninstall the internal Downloader Split APK, delete all engine binaries (%1$s), disable /down triggers, and remove YouTube from LSPosed scope. Your AI keys, commands, and settings will NOT be touched.</string>
+
+    <!-- UX, Accessibility & Localization Polish -->
+    <string name="cd_nav_home">Home</string>
+    <string name="cd_nav_models">AI Models &amp; Keys</string>
+    <string name="cd_nav_lab">KGPT Lab</string>
+    <string name="cd_nav_settings">Settings</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_info">How to use</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_open_browser">Open in browser</string>
+    <string name="cd_go_url">Open URL</string>
+    <string name="cd_delete">Delete</string>
+    <string name="cd_toggle_password">Toggle key visibility</string>
+    <string name="cd_add_new">Add new</string>
+    <string name="cd_cat_easter_egg">KGPT mascot</string>
+    <string name="cd_search_engine">Switch search engine</string>
+
+    <string name="countdown_seconds_fmt">%1$ds</string>
+    <string name="text_action_generating">Generating…</string>
+    <string name="text_action_replace">Replace</string>
+    <string name="text_action_append">Append</string>
+    <string name="text_action_translate">Translate</string>
+    <string name="text_action_copy">Copy</string>
+    <string name="text_action_copied">Copied ✓</string>
+    <string name="text_action_close">Close</string>
+    <string name="text_action_retry">Retry</string>
+    <string name="text_action_select_language">Select Language</string>
+    <string name="text_action_readonly_hint">Selected text is read-only — use Copy</string>
+    <string name="text_action_builtin_desc">Runs AI transformation on selected text</string>
+
+    <string name="btn_test_key">Test Key</string>
+    <string name="msg_testing_key">Testing API key…</string>
+    <string name="msg_key_valid">API key verified successfully!</string>
+    <string name="msg_key_invalid_fmt">Key check failed: %1$s</string>
+    <string name="confirm_delete_key_title">Remove API Key?</string>
+    <string name="confirm_delete_key_msg">Are you sure you want to remove the saved API key for %1$s?</string>
+    <string name="confirm_delete_command_msg">Delete command \"/%1$s\"?</string>
+    <string name="msg_pattern_locked">This built-in system trigger uses a fixed pattern</string>
+    <string name="status_enabled_word">enabled</string>
+    <string name="status_disabled_word">disabled</string>
+
+    <string name="backup_failed_fmt">Backup failed: %1$s</string>
+    <string name="backup_invalid_fmt">Invalid backup: %1$s</string>
+    <string name="backup_empty_error">Selected backup file contains no restorable sections</string>
+    <string name="restore_failed_fmt">Restore failed: %1$s</string>
+    <string name="restore_complete_title">Restore Complete</string>
+    <string name="restore_complete_msg_fmt">Restored: %1$s.\n\nRestart KGPT to apply all restored settings.</string>
+    <string name="msg_saf_folder_selected_fmt">Download folder updated: %1$s</string>
+
+    <string name="split_err_empty_apk">APK file is empty or missing</string>
+    <string name="split_err_corrupt_apk">Corrupted APK archive (missing AndroidManifest.xml)</string>
+    <string name="split_err_missing_manifest">Cannot read AndroidManifest inside Split APK</string>
+    <string name="split_err_wrong_pkg">Invalid package: not an official KGPT Downloader Split</string>
+    <string name="split_err_missing_dex">Incomplete Split APK (missing executable classes.dex)</string>
+    <string name="split_err_invalid_sig">Untrusted or missing APK signature v2/v3</string>
+    <string name="split_err_verify_failed_fmt">Split verification failed: %1$s</string>
+    <string name="split_searching_youtube">Searching YouTube…</string>
+
+    <!-- Gboard Vision Feature -->
+    <string name="title_gboard_vision">Gboard Vision</string>
+    <string name="subtitle_gboard_vision">Visual AI &amp; image generation inside Gboard</string>
+    <string name="gboard_vision_intro">Capture screens silently as WebP and get AI answers or images in Gboard.</string>
+
+    <string name="vision_gboard_only_title">Built Exclusively for Google Keyboard (Gboard)</string>
+    <string name="vision_gboard_only_desc_other_fmt">Active/hooked keyboard detected: %1$s. All Gboard Vision settings are disabled because keyboard cropping and thumbnail clipboard pinning work strictly with Google Keyboard.</string>
+    <string name="vision_gboard_not_installed_desc">Google Keyboard (Gboard) is not installed on this device. Install and select Gboard to activate this feature.</string>
+    <string name="vision_request_gboard_scope">Hook Gboard</string>
+    <string name="vision_open_ime_settings">Switch Keyboard</string>
+
+    <string name="vision_gemini_required_title">Gemini API Key Required</string>
+    <string name="vision_gemini_required_desc">Configure a Gemini API key first to unlock Gboard Vision. All settings below stay disabled until Gemini is connected.</string>
+    <string name="vision_btn_setup_gemini">Setup Gemini API</string>
+    <string name="vision_status_active_title">Gboard Vision Enabled &amp; Ready</string>
+    <string name="vision_status_active_desc_fmt">Gemini API configured • Running exclusively for Gboard</string>
+    <string name="vision_status_paused_title">Gboard Vision Paused</string>
+    <string name="vision_status_paused_desc">Gemini API is connected, but the master toggle below is turned off.</string>
+    <string name="vision_btn_manage_api">API Settings</string>
+
+    <string name="vision_open_gallery_title">AI Gallery</string>
+    <string name="vision_open_gallery_subtitle_fmt">%1$d images in Download/KGPT/Gboard Vision</string>
+    <string name="vision_open_gallery_empty_sub">No AI images saved yet</string>
+    <string name="vision_btn_open">Open</string>
+
+    <string name="vision_master_title">Enable Gboard Vision</string>
+    <string name="vision_master_desc">Visual AI triggers &amp; clipboard copy in Gboard</string>
+    <string name="vision_model_guide_title">Model Tip</string>
+    <string name="vision_model_guide_body">Use Flash-Lite to save tokens, Flash for mixed screens, Frontier only for dense code or tables, and Nano Banana for images.</string>
+
+    <string name="vision_quality_title">Thinking effort</string>
+    <string name="vision_quality_desc">Controls visual detail vs. API tokens using WebP captures.</string>
+    <string name="vision_thinking_effort_mode_label">Effort level</string>
+    <string name="vision_mode_auto">Auto</string>
+    <string name="vision_mode_low">Low</string>
+    <string name="vision_mode_medium">Medium</string>
+    <string name="vision_mode_high">High</string>
+    <string name="vision_quality_hint_auto">Auto adapts Low/Med/High per request (~280–1120 tok)</string>
+    <string name="vision_quality_hint_low">~280 tokens — fastest everyday answers</string>
+    <string name="vision_quality_hint_medium">~560 tokens — balanced for text &amp; images</string>
+    <string name="vision_quality_hint_high">~1120 tokens — dense code, tables &amp; fine print</string>
+    <string name="vision_btn_custom_auto">Custom settings</string>
+
+    <string name="vision_custom_sheet_title">Custom settings</string>
+    <string name="vision_custom_sheet_subtitle">Tap any option to pick its value</string>
+    <string name="vision_max_edge_label">Max Compressed Edge</string>
+    <string name="vision_webp_quality_fmt">WebP Lossy Quality: %1$d%%</string>
+    <string name="vision_thinking_label">Text Thinking Budget</string>
+    <string name="vision_think_auto">Auto</string>
+    <string name="vision_think_minimal">Minimal</string>
+    <string name="vision_think_low">Low</string>
+    <string name="vision_think_medium">Medium</string>
+    <string name="vision_router_fallback_title">Smart Intent Classifier Fallback</string>
+    <string name="vision_router_fallback_desc">Use ultra-light model check when text vs. image intent is ambiguous</string>
+    <string name="vision_text_model_label">Text Vision Model</string>
+    <string name="vision_image_model_label">Model</string>
+    <string name="vision_model_auto_choice">Smart Auto</string>
+
+    <string name="vision_triggers_section">Custom Triggers</string>
+    <string name="title_vision_full_trigger">Full Screen (Close Keyboard)</string>
+    <string name="desc_vision_full_trigger">Hides keyboard, captures full display as WebP, then answers or copies image</string>
+    <string name="title_vision_crop_trigger">Cropped View (Keep Keyboard)</string>
+    <string name="desc_vision_crop_trigger">Keeps keyboard open and crops out Status Bar &amp; Gboard area before WebP compression</string>
+    <string name="title_vision_gallery_trigger">Floating AI Gallery</string>
+    <string name="desc_vision_gallery_trigger">Opens the floating AI gallery sheet anywhere to tap and copy images to clipboard</string>
+    <string name="example_vision_full">Explain this%1$s</string>
+    <string name="example_vision_crop">Write a smart reply%1$s</string>
+    <string name="example_vision_gallery">%1$s</string>
+    <string name="pattern_desc_vision_full">Closes Gboard, captures full screen as WebP (%1$s)</string>
+    <string name="pattern_desc_vision_crop">Keeps Gboard open, crops status bar &amp; keyboard (%1$s)</string>
+    <string name="pattern_desc_vision_gallery">Opens floating AI image gallery sheet (%1$s)</string>
+
+    <string name="vision_storage_section">Storage &amp; Gallery</string>
+    <string name="vision_save_local_title">Save Generated Images Locally</string>
+    <string name="vision_save_local_desc">Saves in Download/KGPT/Gboard Vision</string>
+    <string name="vision_root_test_title">Capture Access</string>
+    <string name="vision_root_badge">ROOT</string>
+    <string name="vision_root_test_desc_ready">Root screencap access is granted and active</string>
+    <string name="vision_root_test_desc_revoked">Root permission was revoked — tap Reverify</string>
+    <string name="vision_root_test_desc_pending">Tap Verify to grant root access for silent screencap</string>
+    <string name="vision_btn_test">Verify</string>
+    <string name="vision_btn_granted">Granted</string>
+    <string name="vision_btn_reverify">Reverify</string>
+
+    <string name="vision_gallery_title">Library</string>
+    <string name="vision_gallery_count_fmt">%1$d items</string>
+    <string name="vision_gallery_empty_title">No Saved AI Images</string>
+    <string name="vision_gallery_empty_desc">Trigger an image request from Gboard to generate visuals — generated images are copied to clipboard and saved here.</string>
+    <string name="vision_gallery_tap_hint">Tap any image to view or copy to clipboard</string>
+    <string name="vision_action_pin_gboard">Copy</string>
+    <string name="vision_action_share">Share</string>
+    <string name="vision_action_delete">Delete</string>
+    <string name="vision_action_clear_all">Clear All</string>
+    <string name="vision_toast_pinned">Copied image to clipboard ✓</string>
+    <string name="vision_toast_capturing">Capturing screen silently…</string>
+    <string name="vision_toast_generating_img">Generating AI image…</string>
+    <string name="vision_err_disabled">Gboard Vision is disabled or missing Gemini API key</string>
+    <string name="vision_err_root_denied">Silent capture failed: please grant Root access to KGPT</string>
+    <string name="vision_quick_quality_label">Quick Quality:</string>
+    <string name="settings_dialog_vision_quick">Gboard Vision Gallery &amp; Quality</string>
 </resources>

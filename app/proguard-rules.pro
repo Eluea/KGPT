@@ -1,32 +1,73 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# ============================================================
+# KGPT R8 / ProGuard Rules (LSPosed Modern API 102 + Split APK)
+# ============================================================
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Keep readable stack traces and preserve cross-split (:app <-> :downloader) binary compatibility
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod,*Annotation*
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
-
-# LSPosed Modern API 101 Rules
--dontwarn io.github.libxposed.annotation.**
--adaptresourcefilecontents META-INF/xposed/java_init.list
--keep,allowoptimization,allowobfuscation public class * extends io.github.libxposed.api.XposedModule {
-    public <init>(io.github.libxposed.api.XposedInterface, io.github.libxposed.api.XposedModuleInterface$ModuleLoadedParam);
-    public <init>(io.github.libxposed.api.XposedInterface, io.github.libxposed.api.XposedModuleInterface$PackageLoadedParam);
+# --- LSPosed Modern API 102 & XposedService ---
+-dontwarn io.github.libxposed.**
+-keep class io.github.libxposed.** { *; }
+-keep public class tn.eluea.kgpt.MainHook {
+    public <init>();
+    public *;
+}
+-keep public class * extends io.github.libxposed.api.XposedModule {
+    public <init>();
+    public *;
 }
 -keepclassmembers class * implements io.github.libxposed.api.XposedInterface$Hooker {
-    public static *** intercept(io.github.libxposed.api.XposedInterface$Chain);
+    public *** intercept(io.github.libxposed.api.XposedInterface$Chain);
 }
+
+# --- Cross-Split Entry Points (:app <-> :downloader & Xposed dynamic loader) ---
+-keep class tn.eluea.kgpt.core.downloader.** { *; }
+-keep class tn.eluea.kgpt.features.downloader.DownloaderBridgeImpl {
+    public <init>();
+    public *;
+}
+-keep class tn.eluea.kgpt.hook.YouTubeHook {
+    public static void hook(tn.eluea.kgpt.hook.HookManager, java.lang.ClassLoader, java.lang.String);
+    *;
+}
+-keep class tn.eluea.kgpt.hook.** { *; }
+
+# --- IPC Serializable Payloads (InternetService) ---
+-keepclassmembers class * implements java.io.Serializable {
+    static final long serialVersionUID;
+    private static final java.io.ObjectStreamField[] serialPersistentFields;
+    private void writeObject(java.io.ObjectOutputStream);
+    private void readObject(java.io.ObjectInputStream);
+    java.lang.Object writeReplace();
+    java.lang.Object readResolve();
+}
+-keep class tn.eluea.kgpt.core.network.** { *; }
+
+# --- Downloader Split Engines (YoutubeDL / FFmpeg reflection + Jackson + DexKit JNI) ---
+-keep class com.yausername.youtubedl_android.** { *; }
+-keep class com.yausername.ffmpeg.** { *; }
+-keep class com.yausername.common.** { *; }
+-dontwarn com.yausername.**
+
+-keep class com.fasterxml.jackson.** { *; }
+-dontwarn com.fasterxml.jackson.**
+-dontwarn java.beans.**
+-dontwarn javax.xml.**
+-dontwarn org.w3c.dom.**
+
+-keep class org.luckypray.dexkit.** { *; }
+-dontwarn org.luckypray.dexkit.**
+
+# --- Google API Client / Drive Backup (@Key reflection) ---
+-keepclassmembers class * {
+    @com.google.api.client.util.Key <fields>;
+}
+-keep class com.google.api.services.drive.model.** { *; }
+-dontwarn com.google.api.client.**
+-dontwarn org.apache.http.**
+-dontwarn com.google.common.**
+
+# --- Lottie ---
+-keep class com.airbnb.lottie.** { *; }
+-dontwarn com.airbnb.lottie.**

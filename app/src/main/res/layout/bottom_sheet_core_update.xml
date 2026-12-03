@@ -24,8 +24,8 @@
         android:layout_width="72dp"
         android:layout_height="72dp"
         android:layout_gravity="center"
-        android:background="@drawable/bg_icon_glow_primary"
-        android:backgroundTint="?attr/colorPrimaryContainer">
+        android:tag="glow_primary"
+        android:background="@drawable/bg_icon_glow_primary">
 
         <com.airbnb.lottie.LottieAnimationView
             android:id="@+id/lottie_progress"
@@ -82,6 +82,6 @@
         android:textSize="15sp"
         android:textStyle="bold"
         app:backgroundTint="?attr/colorPrimary"
-        app:cornerRadius="14dp" />
+        app:cornerRadius="@dimen/radius_btn_in_sheet" />
 
 </LinearLayout>

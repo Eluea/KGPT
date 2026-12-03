@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:dist="http://schemas.android.com/apk/distribution">
+
+    <dist:module
+        dist:instant="false"
+        dist:title="@string/title_media_downloader">
+        <dist:delivery>
+            <dist:on-demand />
+        </dist:delivery>
+        <dist:fusing dist:include="false" />
+    </dist:module>
+
+    <application>
+        <!-- Media Downloader Share Interceptor (Only registered in OS when Split is installed) -->
+        <activity
+            android:name="tn.eluea.kgpt.features.downloader.ui.MediaShareActivity"
+            android:theme="@style/Theme.KGPT.Translucent"
+            android:label="@string/nav_media_download"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:supportsPictureInPicture="false"
+            android:taskAffinity=""
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="youtube.com" />
+                <data android:host="www.youtube.com" />
+                <data android:host="m.youtube.com" />
+                <data android:host="youtu.be" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Media Downloader Lab Manager Screen -->
+        <activity
+            android:name="tn.eluea.kgpt.features.downloader.ui.MediaDownloaderActivity"
+            android:theme="@style/Theme.KGPT"
+            android:exported="false" />
+
+        <!-- Media Download Foreground Service -->
+        <service
+            android:name="tn.eluea.kgpt.features.downloader.service.MediaDownloadService"
+            android:foregroundServiceType="dataSync"
+            android:exported="false" />
+    </application>
+</manifest>

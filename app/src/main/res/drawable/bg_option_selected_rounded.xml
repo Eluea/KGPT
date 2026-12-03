@@ -8,6 +8,6 @@
   -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <corners android:radius="16dp" />
+    <corners android:radius="@dimen/radius_row_in_card" />
     <solid android:color="?attr/colorPrimaryContainer" />
 </shape>

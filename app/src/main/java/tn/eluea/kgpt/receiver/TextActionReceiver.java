@@ -67,21 +67,25 @@ public class TextActionReceiver extends BroadcastReceiver implements GenerativeA
 
         if (actionName == null || text == null || text.isEmpty()) {
             Log.w(TAG, "Invalid text action request");
+            finishPending();
             return;
         }
+        final TextAction action;
         try {
-            TextAction.valueOf(actionName);
+            action = TextAction.valueOf(actionName);
         } catch (IllegalArgumentException e) {
             Log.w(TAG, "Rejected unknown action: " + actionName);
+            finishPending();
             return;
         }
 
         Log.d(TAG, "Received text action request: " + actionName);
 
         try {
-            TextAction action = TextAction.valueOf(actionName);
             processTextAction(action, text, targetPackage);
-        } catch (IllegalArgumentException ignored) {
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to dispatch text action: " + actionName, e);
+            finishPending();
         }
     }
 
@@ -150,7 +154,9 @@ public class TextActionReceiver extends BroadcastReceiver implements GenerativeA
         if (pendingResult != null) {
             try {
                 pendingResult.finish();
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                Log.w(TAG, "PendingResult.finish error: " + t.getMessage());
+            }
             pendingResult = null;
         }
     }

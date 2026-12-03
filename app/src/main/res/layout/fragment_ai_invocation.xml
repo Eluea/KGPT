@@ -36,6 +36,10 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_alignParentStart="true"
+                    android:layout_centerVertical="true"
+                    android:layout_marginEnd="8dp"
+                    android:layout_toStartOf="@id/btn_info"
                     android:text="@string/title_ai_invocation"
                     android:textSize="28sp"
                     android:textColor="?attr/colorOnSurface"
@@ -43,17 +47,19 @@
 
                 <FrameLayout
                     android:id="@+id/btn_info"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:padding="12dp"
                     android:layout_alignParentEnd="true"
                     android:layout_centerVertical="true"
                     android:background="@drawable/bg_info_button"
+                    android:contentDescription="@string/cd_info"
                     android:clickable="true"
                     android:focusable="true">
 
                     <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_info_circle_filled"
                         app:tint="?attr/colorPrimary" />

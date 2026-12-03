@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 
 <!--
   ~ Copyright (c) 2025 Amr Aldeeb @Eluea
@@ -16,7 +16,7 @@
                 android:color="@color/primary"
                 android:dashWidth="8dp"
                 android:dashGap="4dp" />
-            <corners android:radius="16dp" />
+            <corners android:radius="@dimen/radius_row_in_card" />
             <solid android:color="@android:color/transparent" />
         </shape>
     </item>

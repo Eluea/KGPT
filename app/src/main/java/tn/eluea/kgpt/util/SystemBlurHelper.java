@@ -41,6 +41,19 @@ public class SystemBlurHelper {
     }
 
     /**
+     * Requests optional system_server ("android") scope in LSPosed when the user
+     * explicitly turns on Cross-Window Blur on ROMs that disable it in WindowManagerService.
+     */
+    public static void requestSystemServerScopeIfNeeded(Context context) {
+        if (context == null) return;
+        if (LSPosedHelper.isLSPosedActive() && !LSPosedHelper.isPackageInScope("android")) {
+            LSPosedHelper.requestScope(context, "android", approved -> {
+                Logger.log("system_server scope request result: " + approved);
+            });
+        }
+    }
+
+    /**
      * Attempts to enable window blurs system-wide (via Settings.Global and Root shell).
      */
     public static void enableSystemWindowBlurs(Context context) {

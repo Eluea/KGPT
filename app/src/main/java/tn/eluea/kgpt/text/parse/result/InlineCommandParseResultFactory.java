@@ -36,104 +36,189 @@ import tn.eluea.kgpt.instruction.command.InlineAskCommand;
  */
 public class InlineCommandParseResultFactory {
 
-    // Single-entry compiled-pattern cache. parse() runs on every keystroke on
-    // the keyboard's main thread; inputs (symbol + command set) change only on
-    // config changes, so memoizing by that key removes per-keystroke
-    // Pattern.compile cost entirely.
+    // Memoized compiled-pattern bundle. parse() runs on every keystroke on the
+    // keyboard's main thread; inputs (symbol + command set) change only on config updates.
     private static final Object CACHE_LOCK = new Object();
     private static String cachedKey = null;
-    private static Pattern cachedPattern = null;
+    private static Pattern cachedPrefixSlashPattern = null;
+    private static Pattern cachedSuffixSlashPattern = null;
+    private static Pattern cachedSuffixBarePattern = null;
 
-    private static Pattern getPattern(String triggerSymbol, Set<String> availableCommands) {
-        String key = triggerSymbol + "|" + String.join(",", availableCommands);
-        synchronized (CACHE_LOCK) {
-            if (cachedPattern != null && key.equals(cachedKey)) {
-                return cachedPattern;
+    private static String normalizeCmd(String cmd) {
+        if (cmd == null) return "";
+        String c = cmd.trim();
+        while (c.startsWith("/")) {
+            c = c.substring(1).trim();
+        }
+        return c;
+    }
+
+    private static void ensurePatterns(String triggerSymbol, Set<String> availableCommands) {
+        List<String> normalizedList = new java.util.ArrayList<>();
+        for (String raw : availableCommands) {
+            String n = normalizeCmd(raw);
+            if (!n.isEmpty() && !InlineAskCommand.isInlineAskCommand(n)) {
+                normalizedList.add(n);
             }
+        }
+        normalizedList.sort((s1, s2) -> {
+            int lenCmp = Integer.compare(s2.length(), s1.length());
+            return lenCmp != 0 ? lenCmp : s1.compareToIgnoreCase(s2);
+        });
+
+        String key = triggerSymbol + "|" + String.join(",", normalizedList);
+        synchronized (CACHE_LOCK) {
+            if (key.equals(cachedKey) && cachedPrefixSlashPattern != null) {
+                return;
+            }
+        }
+
+        if (normalizedList.isEmpty()) {
+            synchronized (CACHE_LOCK) {
+                cachedKey = key;
+                cachedPrefixSlashPattern = null;
+                cachedSuffixSlashPattern = null;
+                cachedSuffixBarePattern = null;
+            }
+            return;
         }
 
         String escapedSymbol = Pattern.quote(triggerSymbol);
 
-        // Sort commands by length (descending) to match longest triggers first
-        // e.g. match "fixer" before "fix"
-        List<String> sortedCommands = new java.util.ArrayList<>(availableCommands);
-        sortedCommands.sort((s1, s2) -> s2.length() - s1.length());
+        StringBuilder allCmds = new StringBuilder();
+        StringBuilder bareSuffixCmds = new StringBuilder();
+        for (String cmd : normalizedList) {
+            if (allCmds.length() > 0) allCmds.append("|");
+            allCmds.append(Pattern.quote(cmd));
 
-        StringBuilder cmdPattern = new StringBuilder();
-        for (String cmd : sortedCommands) {
-            if (cmdPattern.length() > 0)
-                cmdPattern.append("|");
-            cmdPattern.append(Pattern.quote(cmd));
+            // Exclude single-char built-in WebSearch "s" from bare suffix without '/'
+            if (!"s".equalsIgnoreCase(cmd)) {
+                if (bareSuffixCmds.length() > 0) bareSuffixCmds.append("|");
+                bareSuffixCmds.append(Pattern.quote(cmd));
+            }
         }
 
-        String separatorPattern = "(?:\\s+/|\\s+|(?<=^)/|(?<=^))";
-        String regex = "(?si)(.*)" + separatorPattern + "(" + cmdPattern.toString() + ")\\s+(.+)" + escapedSymbol + "$";
+        // Form A: "[preserved] /command prompt$" or "/command prompt$"
+        // Requires '/' preceded by start-of-text or whitespace so normal words ("fix", "code", "explain")
+        // and URL paths ("https://example.com/code ...") are NEVER falsely hijacked.
+        Pattern pPrefixSlash = Pattern.compile(
+                "(?si)(.*)(?:(?<=^)|(?<=\\s))/(" + allCmds + ")\\s+(.+?)" + escapedSymbol + "$");
 
-        Pattern pattern = Pattern.compile(regex);
+        // Form B: "prompt /command$" (taught in How-To-Use sheet)
+        Pattern pSuffixSlash = Pattern.compile(
+                "(?si)(.+?)\\s+/(" + allCmds + ")\\s*" + escapedSymbol + "$");
+
+        // Form C: "prompt command$" (taught in Commands cards & Add Command dialog: "Hello world short$")
+        Pattern pSuffixBare = bareSuffixCmds.length() > 0
+                ? Pattern.compile("(?si)(.+?)\\s+(" + bareSuffixCmds + ")" + escapedSymbol + "$")
+                : null;
+
         synchronized (CACHE_LOCK) {
             cachedKey = key;
-            cachedPattern = pattern;
+            cachedPrefixSlashPattern = pPrefixSlash;
+            cachedSuffixSlashPattern = pSuffixSlash;
+            cachedSuffixBarePattern = pSuffixBare;
         }
-        return pattern;
+    }
+
+    private static String resolveCanonicalCommand(String matched, Set<String> availableCommands) {
+        String normMatched = normalizeCmd(matched);
+        for (String cmd : availableCommands) {
+            String normCmd = normalizeCmd(cmd);
+            if (normCmd.equalsIgnoreCase(normMatched)) {
+                return normCmd;
+            }
+        }
+        return normMatched;
     }
 
     /**
-     * Parse text for inline command
-     *
-     * @param text              The full text to parse
-     * @param triggerSymbol     The trigger symbol (default $)
-     * @param availableCommands Set of available command prefixes
-     * @return InlineCommandParseResult if matched, null otherwise
+     * Parse text for inline or suffix command:
+     *  - Form A: "[preserved] /command prompt$" (preserves text before /command)
+     *  - Form B: "prompt /command$" (replaces whole text with command result)
+     *  - Form C: "prompt command$" (replaces whole text with command result)
      */
     public static InlineCommandParseResult parse(String text, String triggerSymbol, Set<String> availableCommands) {
-        if (text == null || text.isEmpty() || availableCommands == null || availableCommands.isEmpty()) {
+        if (text == null || text.isEmpty() || triggerSymbol == null || triggerSymbol.isEmpty()
+                || availableCommands == null || availableCommands.isEmpty()) {
+            return null;
+        }
+        if (!text.endsWith(triggerSymbol)) {
             return null;
         }
 
-        Matcher matcher = getPattern(triggerSymbol, availableCommands).matcher(text);
+        ensurePatterns(triggerSymbol, availableCommands);
 
-        if (matcher.find()) {
-            String preservedText = matcher.group(1);
-            String command = matcher.group(2);
-            String prompt = matcher.group(3);
+        Pattern pPrefixSlash;
+        Pattern pSuffixSlash;
+        Pattern pSuffixBare;
+        synchronized (CACHE_LOCK) {
+            pPrefixSlash = cachedPrefixSlashPattern;
+            pSuffixSlash = cachedSuffixSlashPattern;
+            pSuffixBare = cachedSuffixBarePattern;
+        }
+        if (pPrefixSlash == null) {
+            return null;
+        }
 
-            // Skip if this is the InlineAskCommand (handled separately)
-            if (InlineAskCommand.isInlineAskCommand(command)) {
-                return null;
+        // 1. Check Form A: "[preserved] /command prompt$"
+        Matcher mPrefix = pPrefixSlash.matcher(text);
+        if (mPrefix.find()) {
+            String command = mPrefix.group(2);
+            String prompt = mPrefix.group(3);
+            if (prompt != null && !prompt.trim().isEmpty() && !InlineAskCommand.isInlineAskCommand(command)) {
+                String matchedCommand = resolveCanonicalCommand(command, availableCommands);
+                int commandStartPos = Math.max(0, mPrefix.start(2) - 1); // include leading '/'
+                String preservedText = text.substring(0, commandStartPos);
+                return new InlineCommandParseResult(
+                        List.of(mPrefix.group(0), matchedCommand, prompt),
+                        0,
+                        text.length(),
+                        matchedCommand,
+                        prompt.trim(),
+                        preservedText,
+                        commandStartPos);
             }
+        }
 
-            // Identify the exact matched command string
-            String matchedCommand = command;
-            for (String cmd : availableCommands) {
-                if (cmd.equalsIgnoreCase(command)) {
-                    matchedCommand = cmd;
-                    break;
+        // 2. Check Form B: "prompt /command$"
+        if (pSuffixSlash != null) {
+            Matcher mSuffixSlash = pSuffixSlash.matcher(text);
+            if (mSuffixSlash.find()) {
+                String prompt = mSuffixSlash.group(1);
+                String command = mSuffixSlash.group(2);
+                if (prompt != null && !prompt.trim().isEmpty() && !InlineAskCommand.isInlineAskCommand(command)) {
+                    String matchedCommand = resolveCanonicalCommand(command, availableCommands);
+                    return new InlineCommandParseResult(
+                            List.of(mSuffixSlash.group(0), matchedCommand, prompt),
+                            0,
+                            text.length(),
+                            matchedCommand,
+                            prompt.trim(),
+                            "",
+                            0);
                 }
             }
+        }
 
-            // Calculate start index.
-            // We can check text between group 1 end and group 2 start to find if slash was
-            // used.
-            int g1End = matcher.end(1);
-            int g2Start = matcher.start(2);
-            String separator = text.substring(g1End, g2Start);
-
-            int commandStartPos = g2Start;
-            if (separator.contains("/")) {
-                commandStartPos = text.lastIndexOf("/", g2Start);
-                if (commandStartPos < g1End)
-                    commandStartPos = g2Start;
+        // 3. Check Form C: "prompt command$"
+        if (pSuffixBare != null) {
+            Matcher mSuffixBare = pSuffixBare.matcher(text);
+            if (mSuffixBare.find()) {
+                String prompt = mSuffixBare.group(1);
+                String command = mSuffixBare.group(2);
+                if (prompt != null && !prompt.trim().isEmpty() && !InlineAskCommand.isInlineAskCommand(command)) {
+                    String matchedCommand = resolveCanonicalCommand(command, availableCommands);
+                    return new InlineCommandParseResult(
+                            List.of(mSuffixBare.group(0), matchedCommand, prompt),
+                            0,
+                            text.length(),
+                            matchedCommand,
+                            prompt.trim(),
+                            "",
+                            0);
+                }
             }
-
-            // Return result
-            return new InlineCommandParseResult(
-                    List.of(matcher.group(0), command, prompt),
-                    0,
-                    text.length(),
-                    matchedCommand,
-                    prompt.trim(),
-                    preservedText != null ? preservedText : "",
-                    commandStartPos);
         }
 
         return null;

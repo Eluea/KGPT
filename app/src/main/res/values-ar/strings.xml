@@ -28,6 +28,14 @@
     <string name="blur_tint_color">لون تظليل الخلفية</string>
     <string name="color_saturation">تشبع الألوان</string>
     <string name="general">عام</string>
+    <string name="text_window_title">نافذة النص</string>
+    <string name="text_window_subtitle">عدد الأحرف المقروءة قبل المؤشر لرصد الأوامر (50–5000)</string>
+    <string name="text_window_current_fmt">%1$d حرف قبل المؤشر</string>
+    <string name="text_window_sheet_desc">حدد عدد الأحرف التي يقرؤها KGPT قبل المؤشر عند الكتابة (من 50 إلى 5000). تقليل القيمة يخفف الحمل على الأجهزة الضعيفة، والقيمة الافتراضية هي 4000.</string>
+    <string name="text_window_btn_default">تعيين الافتراضي</string>
+    <string name="text_window_btn_close">إغلاق</string>
+    <string name="text_window_range_error">يرجى إدخال قيمة بين 50 و 5000</string>
+    <string name="text_window_saved">تم حفظ نافذة النص: %1$d</string>
     <string name="enable_logging">تفعيل السجلات</string>
     <string name="logging_desc">عطل هذا الخيار لتحسين الأداء</string>
     <string name="backup_exported">تم تصدير النسخة بنجاح</string>
@@ -285,6 +293,7 @@
     <string name="action_primary_placeholder">إجراء</string>
     <string name="action_secondary_placeholder">ثانوي</string>
     <string name="title_update_settings">إعدادات التحديث</string>
+    <string name="subtitle_update_hero">قناة الإصدارات ومحرك التحقق التلقائي</string>
     <string name="title_auto_updates">تحديث تلقائي</string>
     <string name="switch_auto_updates">تفعيل</string>
     <string name="desc_auto_updates">فحص دوري</string>
@@ -388,13 +397,13 @@
     <string name="pattern_web_search">بحث الويب</string>
     <string name="pattern_downloader">تنزيل الوسائط</string>
     <string name="pattern_desc_settings">مشغل الإعدادات</string>
-    <string name="pattern_desc_ai_trigger">اكتب النص ثم أضف $ في النهاية</string>
-    <string name="pattern_desc_custom_command" formatted="false">اكتب النص ثم أضف %الأمر%</string>
-    <string name="pattern_desc_italic">اكتب النص ثم أضف |</string>
-    <string name="pattern_desc_bold">اكتب النص ثم أضف @</string>
-    <string name="pattern_desc_crossout">اكتب النص ثم أضف ~</string>
-    <string name="pattern_desc_underline">اكتب النص ثم أضف _</string>
-    <string name="pattern_desc_web_search">اكتب النص ثم أضف ?? للبحث</string>
+    <string name="pattern_desc_ai_trigger">اكتب النص ثم أضف %1$s في النهاية</string>
+    <string name="pattern_desc_custom_command" formatted="false">اكتب النص ثم أضف %1$sالأمر%1$s</string>
+    <string name="pattern_desc_italic">اكتب النص ثم أضف %1$s</string>
+    <string name="pattern_desc_bold">اكتب النص ثم أضف %1$s</string>
+    <string name="pattern_desc_crossout">اكتب النص ثم أضف %1$s</string>
+    <string name="pattern_desc_underline">اكتب النص ثم أضف %1$s</string>
+    <string name="pattern_desc_web_search">اكتب النص ثم أضف %1$s للبحث</string>
     <string name="pattern_desc_downloader">اكتب رابط الوسائط ثم أضف %1$s للتنزيل</string>
     <string name="status_disabled">معطل</string>
     <string name="interval_every_hour">كل ساعة</string>
@@ -421,6 +430,15 @@
     <string name="changelog_4_1_5_item4">محرك تنزيل حقيقي: جودات وأحجام دقيقة، حفظ الصوت الأصلي، ومنع تنزيل الفيديوهات السابقة</string>
     <string name="changelog_4_1_5_item5">دعم إضافة النماذج المخصصة مباشرة وتحديث أمثلة الأوامر حسب الرمز المختار</string>
     <string name="changelog_4_1_5_item6">معالجة الإغلاق المفاجئ للتطبيق وتحسين استقرار الواجهة وتقليص الحجم بأكثر من 8.5MB</string>
+    <string name="changelog_4_1_6_item1">تطوير الوضع الشتوي ثلاثي الأبعاد وتفعيله افتراضياً</string>
+    <string name="changelog_4_1_6_item2">منزّل وسائط اختياري كحزمة منفصلة وتقليص حجم التطبيق</string>
+    <string name="changelog_4_1_6_item3">تحديث جميع المزودين الـ 12 لأحدث نماذج الذكاء الاصطناعي</string>
+    <string name="changelog_4_1_6_item4">انتقالات سلسة للشاشات وأنيميشن macOS Genie للنوافذ العائمة</string>
+    <string name="changelog_4_1_6_item5">إصلاح مهلة بروكسي الإنترنت وحالة الموديول ونافذة النص الطويل</string>
+    <string name="changelog_4_2_0_item1">إضافة ميزة Gboard Vision الجديدة في المختبر</string>
+    <string name="changelog_4_2_0_item2">دعم إنشاء الصور ومعرض مدمج داخل التطبيق</string>
+    <string name="changelog_4_2_0_item3">تحسينات عامة على الواجهة وتجربة الاستخدام</string>
+    <string name="changelog_4_2_0_item4">تحسينات في الأداء والاستقرار العام للتطبيق</string>
     <string name="hint_search_language">بحث عن لغة...</string>
     <string name="new_command_title">أمر جديد</string>
     <string name="error_prefix_empty">لا يمكن أن تكون البادئة فارغة</string>
@@ -512,7 +530,7 @@
     <string name="msg_reset_pattern_confirm">إعادة تعيين \'%1$s\' إلى الرمز الافتراضي \"%2$s\"؟</string>
     <string name="msg_pattern_reset">تم إعادة تعيين النمط إلى الوضع الافتراضي</string>
     <string name="field_api_key">مفتاح API</string>
-    <string name="field_top_p">Top P</string>
+    <string name="field_top_p">التنوع الاحتمالي (Top P)</string>
     <string name="dialog_title_unknown_model">اسم نموذج غير معروف</string>
     <string name="dialog_msg_unknown_model">النموذج "%1$s" غير موجود في قائمتنا المعتمدة.\nقد يكون جديداً أو غير صحيح.\n\nهل تقصد: %2$s؟</string>
     <string name="btn_use_suggestion">استخدام المقترح</string>
@@ -686,4 +704,176 @@
     <string name="title_invalid_model_name">اسم موديل غير صالح</string>
     <string name="msg_restored_restart_fmt">تمت الاستعادة: %1$s. أعد تشغيل التطبيق لتطبيق تغييرات المظهر.</string>
     <string name="error_prefix_reserved">هذه البادئة محجوزة للنظام</string>
+    <string name="split_downloader_title">إضافة التنزيل المعيارية (Split)</string>
+    <string name="split_downloader_desc">يأتي KGPT خفيفاً افتراضياً بدون محركات الميديا الثقيلة. يمكنك تثبيت إضافة التنزيل الداخلية كـ Split عند الطلب لتفعيل التحميل وهوك يوتيوب، أو حذفها نهائياً في أي وقت.</string>
+    <string name="split_downloader_btn_install_auto">تحميل وتثبيت الإضافة تلقائياً</string>
+    <string name="split_downloader_btn_install_file">تثبيت من ملف Split APK محلي</string>
+    <string name="split_downloader_installed_toast">تم تثبيت إضافة التنزيل بنجاح!</string>
+    <string name="split_downloader_removed_toast">تم حذف ميزة التنزيل نهائياً وتفريغ المساحة بنجاح!</string>
+    <string name="split_downloader_not_installed_toast">ميزة التنزيل غير مثبتة حالياً — فعّلها من تبويب المختبر (Lab).</string>
+    <string name="split_downloader_incompatible_installed">إضافة التنزيل المثبتة تخص بناءً مختلفاً وغير متوافقة مع هذا الإصدار. يرجى تثبيت ملف التنزيل المطابق لهذه النسخة.</string>
+    <string name="split_downloader_incompatible_archive">ملف غير متوافق: تم بناء ملف الدونلودر هذا لإصدار آخر من KGPT. يرجى اختيار ملف downloader-release.apk المطابق لنفس البناء.</string>
+    <string name="split_remove_card_title">التخلص النهائي وتفريغ المساحة</string>
+    <string name="split_remove_card_desc">إزالة حزمة الـ Split الداخلية نهائياً مع مسح محرك yt-dlp/FFmpeg وإلغاء هوك يوتيوب (المساحة المستهلكة حالياً: %1$s).</string>
+    <string name="split_remove_btn">حذف ميزة التنزيل نهائياً</string>
+    <string name="split_remove_confirm_title">حذف ميزة التنزيل نهائياً؟</string>
+    <string name="split_remove_confirm_desc">سيقوم التطبيق ذاتياً بإزالة حزمة الدونلودر (Split APK) وحذف جميع ملفات المحرك (%1$s) وإلغاء نطاق يوتيوب من LSPosed. لن تتأثر مفاتيح الـ API أو الأوامر أو إعداداتك إطلاقاً.</string>
+
+    <!-- UX, Accessibility & Localization Polish -->
+    <string name="cd_nav_home">الرئيسية</string>
+    <string name="cd_nav_models">الموديلات والمفاتيح</string>
+    <string name="cd_nav_lab">مختبر KGPT</string>
+    <string name="cd_nav_settings">الإعدادات</string>
+    <string name="cd_back">رجوع</string>
+    <string name="cd_info">طريقة الاستخدام</string>
+    <string name="cd_close">إغلاق</string>
+    <string name="cd_open_browser">فتح في المتصفح</string>
+    <string name="cd_go_url">الانتقال للرابط</string>
+    <string name="cd_delete">حذف</string>
+    <string name="cd_toggle_password">إظهار أو إخفاء المفتاح</string>
+    <string name="cd_add_new">إضافة جديد</string>
+    <string name="cd_cat_easter_egg">تميمة KGPT</string>
+    <string name="cd_search_engine">تبديل محرك البحث</string>
+
+    <string name="countdown_seconds_fmt">%1$d ث</string>
+    <string name="text_action_generating">جارٍ التوليد…</string>
+    <string name="text_action_replace">استبدال</string>
+    <string name="text_action_append">إلحاق</string>
+    <string name="text_action_translate">ترجمة</string>
+    <string name="text_action_copy">نسخ</string>
+    <string name="text_action_copied">تم النسخ ✓</string>
+    <string name="text_action_close">إغلاق</string>
+    <string name="text_action_retry">إعادة المحاولة</string>
+    <string name="text_action_select_language">اختر اللغة</string>
+    <string name="text_action_readonly_hint">النص المحدد للقراءة فقط — استخدم النسخ</string>
+    <string name="text_action_builtin_desc">ينفذ معالجة ذكية على النص المحدد</string>
+
+    <string name="btn_test_key">فحص المفتاح</string>
+    <string name="msg_testing_key">جارٍ فحص مفتاح الـ API…</string>
+    <string name="msg_key_valid">المفتاح صالح ويعمل بنجاح!</string>
+    <string name="msg_key_invalid_fmt">فشل التحقق من المفتاح: %1$s</string>
+    <string name="confirm_delete_key_title">إزالة مفتاح الـ API؟</string>
+    <string name="confirm_delete_key_msg">هل أنت متأكد من حذف مفتاح %1$s المحفوظ؟</string>
+    <string name="confirm_delete_command_msg">هل تريد حذف الأمر \"/%1$s\"؟</string>
+    <string name="msg_pattern_locked">هذا المشغل النظامي يستخدم رمزاً ثابتاً</string>
+    <string name="status_enabled_word">مفعّل</string>
+    <string name="status_disabled_word">معطّل</string>
+
+    <string name="backup_failed_fmt">فشل النسخ الاحتياطي: %1$s</string>
+    <string name="backup_invalid_fmt">ملف نسخ غير صالح: %1$s</string>
+    <string name="backup_empty_error">ملف النسخة الاحتياطية لا يحتوي على أقسام قابلة للاستعادة</string>
+    <string name="restore_failed_fmt">فشلت الاستعادة: %1$s</string>
+    <string name="restore_complete_title">اكتملت الاستعادة</string>
+    <string name="restore_complete_msg_fmt">تمت استعادة: %1$s.\n\nأعد تشغيل التطبيق لتطبيق كافة الإعدادات.</string>
+    <string name="msg_saf_folder_selected_fmt">تم تحديث مجلد التنزيل: %1$s</string>
+
+    <string name="split_err_empty_apk">ملف الـ APK فارغ أو غير موجود</string>
+    <string name="split_err_corrupt_apk">حزمة الـ APK تالفة (لا تحتوي على AndroidManifest.xml)</string>
+    <string name="split_err_missing_manifest">يتعذر قراءة AndroidManifest داخل حزمة الـ Split</string>
+    <string name="split_err_wrong_pkg">حزمة غير مطابقة: ليست إضافة التنزيل الرسمية لـ KGPT</string>
+    <string name="split_err_missing_dex">حزمة الـ Split ناقصة (لا تحتوي على classes.dex)</string>
+    <string name="split_err_invalid_sig">توقيع الـ APK غير موثوق أو مفقود (v2/v3)</string>
+    <string name="split_err_verify_failed_fmt">فشل التحقق من حزمة الـ Split: %1$s</string>
+    <string name="split_searching_youtube">جارٍ البحث في يوتيوب…</string>
+
+    <!-- Gboard Vision Feature -->
+    <string name="title_gboard_vision">رؤية الكيبورد</string>
+    <string name="subtitle_gboard_vision">مساعد بصري وتوليد صور مباشر داخل كيبورد جوجل</string>
+    <string name="gboard_vision_intro">التقط الشاشة بصمت بصيغة WebP وأرسلها لـ Gemini داخل Gboard.</string>
+
+    <string name="vision_gboard_only_title">ميزة مخصصة لكيبورد جوجل (Gboard) فقط</string>
+    <string name="vision_gboard_only_desc_other_fmt">الكيبورد النشط أو المربوط حاليًا: %1$s. تم تعطيل جميع إعدادات الميزة لأنها تعتمد على آليات كيبورد جوجل الداخلية لقص مساحة الكيبورد وتثبيت الصور في شريط الاقتراحات.</string>
+    <string name="vision_gboard_not_installed_desc">كيبورد جوجل (Gboard) غير مثبت على الهاتف. ثبّت Gboard واجعله الكيبورد الافتراضي لتفعيل الميزة.</string>
+    <string name="vision_request_gboard_scope">تفعيل هوك Gboard</string>
+    <string name="vision_open_ime_settings">تبديل الكيبورد</string>
+
+    <string name="vision_gemini_required_title">يلزم إعداد Gemini API أولاً</string>
+    <string name="vision_gemini_required_desc">يجب إضافة مفتاح Gemini API في صفحة المفاتيح لتشغيل هذه الميزة. جميع الإعدادات بالأسفل معطّلة حاليًا لحين إتمام الإعداد.</string>
+    <string name="vision_btn_setup_gemini">إعداد Gemini API</string>
+    <string name="vision_status_active_title">الميزة مفعّلة وجاهزة للعمل</string>
+    <string name="vision_status_active_desc_fmt">Gemini API متصل • تعمل الميزة حصرًا مع كيبورد جوجل</string>
+    <string name="vision_status_paused_title">الميزة متوقفة مؤقتًا</string>
+    <string name="vision_status_paused_desc">مفتاح Gemini متصل، لكن المفتاح الرئيسي بالأسفل غير مفعّل حاليًا.</string>
+    <string name="vision_btn_manage_api">إعدادات API</string>
+
+    <string name="vision_open_gallery_title">معرض AI</string>
+    <string name="vision_open_gallery_subtitle_fmt">%1$d صورة في Download/KGPT/Gboard Vision</string>
+    <string name="vision_open_gallery_empty_sub">لا توجد صور محفوظة بعد</string>
+    <string name="vision_btn_open">فتح</string>
+
+    <string name="vision_master_title">تفعيل رؤية الكيبورد</string>
+    <string name="vision_master_desc">تريجرز الشاشة ونسخ الصور في كيبورد جوجل</string>
+    <string name="vision_model_guide_title">اختيار الموديل</string>
+    <string name="vision_model_guide_body">استخدم Flash-Lite لتوفير التوكينز، وFlash للشاشات المختلطة، وFrontier للأكواد المعقدة فقط، وNano Banana للصور.</string>
+
+    <string name="vision_quality_title">مجهود التفكير</string>
+    <string name="vision_quality_desc">يوازن بين دقة الصورة واستهلاك التوكينز عبر لقطات WebP.</string>
+    <string name="vision_thinking_effort_mode_label">مستوى الجهد</string>
+    <string name="vision_mode_auto">تلقائي Auto</string>
+    <string name="vision_mode_low">منخفضة Low</string>
+    <string name="vision_mode_medium">متوسطة Medium</string>
+    <string name="vision_mode_high">عالية High</string>
+    <string name="vision_quality_hint_auto">يحدد الدقة تلقائيًا حسب الطلب (~280–1120 توكن)</string>
+    <string name="vision_quality_hint_low">~280 توكن — الأسرع للأسئلة البسيطة</string>
+    <string name="vision_quality_hint_medium">~560 توكن — متوازن للنصوص والصور</string>
+    <string name="vision_quality_hint_high">~1120 توكن — للأكواد والجداول الدقيقة</string>
+    <string name="vision_btn_custom_auto">إعدادات مخصصة</string>
+
+    <string name="vision_custom_sheet_title">إعدادات مخصصة</string>
+    <string name="vision_custom_sheet_subtitle">اضغط على أي خيار لتحديد القيمة المناسبة</string>
+    <string name="vision_max_edge_label">أقصى ضلع بعد الضغط</string>
+    <string name="vision_webp_quality_fmt">جودة ضغط WebP: %1$d%%</string>
+    <string name="vision_thinking_label">مستوى التفكير للتحليل</string>
+    <string name="vision_think_auto">تلقائي</string>
+    <string name="vision_think_minimal">الأدنى</string>
+    <string name="vision_think_low">منخفض</string>
+    <string name="vision_think_medium">متوسط</string>
+    <string name="vision_router_fallback_title">فحص إضافي للطلبات الغامضة</string>
+    <string name="vision_router_fallback_desc">استخدام فحص ذكي خفيف جدًا عندما يكون الطلب غامضًا بين نص أو صورة</string>
+    <string name="vision_text_model_label">موديل التحليل النصي</string>
+    <string name="vision_image_model_label">Model</string>
+    <string name="vision_model_auto_choice">تلقائي ذكي</string>
+
+    <string name="vision_triggers_section">التريجرز المخصصة</string>
+    <string name="title_vision_full_trigger">الشاشة الكاملة (إغلاق الكيبورد)</string>
+    <string name="desc_vision_full_trigger">يغلق الكيبورد ويلتقط كامل الشاشة بصيغة WebP ثم يدرج الرد أو ينسخ الصورة</string>
+    <string name="title_vision_crop_trigger">الشاشة المقصوصة (إبقاء الكيبورد)</string>
+    <string name="desc_vision_crop_trigger">يبقي الكيبورد مفتوحًا ويقص شريط الحالة العلوي ومساحة الكيبورد فقط قبل ضغط WebP</string>
+    <string name="title_vision_gallery_trigger">تريجر المعرض العائم</string>
+    <string name="desc_vision_gallery_trigger">يفتح معرض الصور العائم في أي تطبيق لنسخ الصورة مباشرة للحافظة</string>
+    <string name="example_vision_full">اشرح محتوى الشاشة%1$s</string>
+    <string name="example_vision_crop">اقترح ردًا مناسبًا%1$s</string>
+    <string name="example_vision_gallery">%1$s</string>
+    <string name="pattern_desc_vision_full">يغلق الكيبورد ويلتقط الشاشة كاملة كـ WebP (%1$s)</string>
+    <string name="pattern_desc_vision_crop">يبقي الكيبورد ويقص الشريط العلوي والكيبورد (%1$s)</string>
+    <string name="pattern_desc_vision_gallery">يفتح المعرض العائم للصور المولدة في أي مكان (%1$s)</string>
+
+    <string name="vision_storage_section">التخزين والمعرض</string>
+    <string name="vision_save_local_title">تخزين الصور المولدة محليًا</string>
+    <string name="vision_save_local_desc">حفظ في Download/KGPT/Gboard Vision</string>
+    <string name="vision_root_test_title">صلاحية الالتقاط الصامت</string>
+    <string name="vision_root_badge">ROOT</string>
+    <string name="vision_root_test_desc_ready">صلاحية الروت مفعّلة وتعمل</string>
+    <string name="vision_root_test_desc_revoked">تم سحب صلاحية الروت — اضغط إعادة التحقق</string>
+    <string name="vision_root_test_desc_pending">اضغط تحقق لمنح صلاحية الروت لالتقاط الشاشة بصمت</string>
+    <string name="vision_btn_test">تحقق</string>
+    <string name="vision_btn_granted">تم المنح</string>
+    <string name="vision_btn_reverify">إعادة التحقق</string>
+
+    <string name="vision_gallery_title">المعرض</string>
+    <string name="vision_gallery_count_fmt">%1$d عنصر</string>
+    <string name="vision_gallery_empty_title">لا توجد صور مولدة بعد</string>
+    <string name="vision_gallery_empty_desc">اطلب تصميم أو رسم صورة عبر التريجر الخاص بك؛ وستُنسخ للحافظة وتُحفظ هنا.</string>
+    <string name="vision_gallery_tap_hint">اضغط على أي صورة لعرضها أو نسخها للحافظة</string>
+    <string name="vision_action_pin_gboard">نسخ</string>
+    <string name="vision_action_share">مشاركة</string>
+    <string name="vision_action_delete">حذف</string>
+    <string name="vision_action_clear_all">حذف الكل</string>
+    <string name="vision_toast_pinned">تم نسخ الصورة إلى الحافظة ✓</string>
+    <string name="vision_toast_capturing">جارٍ التقاط الشاشة بصمت…</string>
+    <string name="vision_toast_generating_img">جارٍ توليد الصورة بالذكاء الاصطناعي…</string>
+    <string name="vision_err_disabled">ميزة رؤية الكيبورد معطّلة أو ينقصها مفتاح Gemini API</string>
+    <string name="vision_err_root_denied">فشل الالتقاط الصامت: يرجى منح صلاحية الروت لتطبيق KGPT</string>
+    <string name="vision_quick_quality_label">الدقة السريعة:</string>
+    <string name="settings_dialog_vision_quick">معرض ودقة رؤية الكيبورد</string>
 </resources>

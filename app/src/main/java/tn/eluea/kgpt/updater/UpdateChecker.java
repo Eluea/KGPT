@@ -137,7 +137,7 @@ public class UpdateChecker {
     /**
      * Parse GitHub release JSON into UpdateInfo
      */
-    private UpdateInfo parseReleaseInfo(JSONObject release) throws JSONException {
+    UpdateInfo parseReleaseInfo(JSONObject release) throws JSONException {
         String tagName = release.optString("tag_name", "");
         String changelog = release.optString("body", "No changelog available.");
         String releaseDate = release.optString("published_at", "");
@@ -151,18 +151,35 @@ public class UpdateChecker {
 
         String downloadUrl = null;
         long fileSize = 0;
+        String fallbackApkUrl = null;
+        long fallbackApkSize = 0;
 
         for (int i = 0; i < assets.length(); i++) {
             JSONObject asset = assets.getJSONObject(i);
             String name = asset.optString("name", "");
-
-            // Look for APK file (dynamic naming: KGPT-*.apk or *.apk)
-            if (name.toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
-                downloadUrl = asset.optString("browser_download_url", null);
-                fileSize = asset.optLong("size", 0);
-                Log.d(TAG, "Found APK: " + name + " (" + fileSize + " bytes)");
+            String lower = name.toLowerCase(java.util.Locale.ROOT);
+            if (!lower.endsWith(".apk")) {
+                continue;
+            }
+            String url = asset.optString("browser_download_url", null);
+            long size = asset.optLong("size", 0);
+            if (lower.contains("split-downloader") || lower.startsWith("downloader-")) {
+                if (fallbackApkUrl == null) {
+                    fallbackApkUrl = url;
+                    fallbackApkSize = size;
+                }
+                continue;
+            }
+            downloadUrl = url;
+            fileSize = size;
+            Log.d(TAG, "Found APK: " + name + " (" + fileSize + " bytes)");
+            if (lower.startsWith("kgpt-release")) {
                 break;
             }
+        }
+        if (downloadUrl == null && fallbackApkUrl != null) {
+            downloadUrl = fallbackApkUrl;
+            fileSize = fallbackApkSize;
         }
 
         if (downloadUrl == null) {

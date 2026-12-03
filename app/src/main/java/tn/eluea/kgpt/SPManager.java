@@ -35,6 +35,7 @@ public class SPManager implements ConfigInfoProvider {
     protected static final String PREF_OTHER_SETTING = "other_setting.%s";
 
     private final ConfigClient mClient;
+    private final boolean mIsOwnAppContext;
     private List<GenerativeAICommand> generativeAICommands = List.of();
     private static SPManager instance = null;
 
@@ -55,15 +56,21 @@ public class SPManager implements ConfigInfoProvider {
 
     private SPManager(Context context) {
         mClient = new ConfigClient(context);
-        updateVersion();
-        initializeDefaultCommands();
-        initializeDefaultPatterns();
+        mIsOwnAppContext = context != null && BuildConfig.APPLICATION_ID.equals(context.getPackageName());
+        // CRITICAL: Only seed defaults/version from KGPT's own unlocked app process.
+        // Never allow a hooked keyboard process (especially during Direct Boot or transient IPC delay)
+        // to overwrite user commands/triggers in RemotePreferences with factory defaults!
+        if (mIsOwnAppContext && tn.eluea.kgpt.util.SafePrefs.isUserUnlocked(context)) {
+            updateVersion();
+            initializeDefaultCommands();
+            initializeDefaultPatterns();
+        }
         updateGenerativeAICommands();
     }
 
     private void initializeDefaultCommands() {
         String existing = mClient.getString(PREF_GEN_AI_COMMANDS, null);
-        if (existing == null || existing.equals("[]")) {
+        if (existing == null) {
             setGenerativeAICommands(Commands.getDefaultCommands());
         }
     }
@@ -152,7 +159,11 @@ public class SPManager implements ConfigInfoProvider {
     }
 
     public String getGenerativeAICommandsRaw() {
-        return mClient.getString(PREF_GEN_AI_COMMANDS, "[]");
+        String raw = mClient.getString(PREF_GEN_AI_COMMANDS, null);
+        if (raw == null) {
+            return Commands.encodeCommands(Commands.getDefaultCommands());
+        }
+        return raw;
     }
 
     public void setGenerativeAICommands(List<GenerativeAICommand> commands) {
@@ -182,8 +193,12 @@ public class SPManager implements ConfigInfoProvider {
     }
 
     private void updateGenerativeAICommands() {
-        String raw = mClient.getString(PREF_GEN_AI_COMMANDS, "[]");
-        generativeAICommands = Collections.unmodifiableList(Commands.decodeCommands(raw));
+        String raw = mClient.getString(PREF_GEN_AI_COMMANDS, null);
+        if (raw == null) {
+            generativeAICommands = Collections.unmodifiableList(Commands.getDefaultCommands());
+        } else {
+            generativeAICommands = Collections.unmodifiableList(Commands.decodeCommands(raw));
+        }
     }
 
     @Override

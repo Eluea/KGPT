@@ -33,7 +33,7 @@ public class ParsePattern {
 
     public ParsePattern(PatternType type, String patternRe, Map<String, String> extras) {
         mType = type;
-        mPattern = Pattern.compile(patternRe);
+        mPattern = Pattern.compile(patternRe, Pattern.DOTALL);
         mExtras = extras;
     }
 

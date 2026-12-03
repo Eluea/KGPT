@@ -91,30 +91,7 @@ public class ConfigureModelDialogBox extends DialogBox {
 
         @Override
         protected Dialog build() {
-                // FORCE populate GLM presets to ensure they exist
-                VALID_MODELS.put(LanguageModel.GLM, new HashSet<>(Arrays.asList(
-                                "glm-4", "glm-4-plus", "glm-4-air", "glm-4-airx", "glm-4-long",
-                                "glm-4-flashx", "glm-4-flash", "glm-4-9b",
-                                "glm-4-0520", "glm-3-turbo")));
-                MODEL_PRESETS.put(LanguageModel.GLM, new String[] {
-                                "glm-4", "glm-4-plus", "glm-4-flash", "glm-4-air", "glm-3-turbo"
-                });
-
                 safeguardModelData();
-                Context context = getContext();
-                if (context != null) {
-                        // Debug toast to see if presets are recognized
-                        String[] presetsLines = MODEL_PRESETS.get(LanguageModel.GLM);
-                        int count = presetsLines != null ? presetsLines.length : 0;
-                        // android.widget.Toast.makeText(context, "Debug: GLM Presets count = " + count,
-                        // android.widget.Toast.LENGTH_SHORT).show();
-                }
-                if (context != null) {
-                        android.widget.Toast
-                                        .makeText(context, "Config Dialog Opened: " + getConfig().selectedModel.name(),
-                                                        android.widget.Toast.LENGTH_SHORT)
-                                        .show();
-                }
 
                 tn.eluea.kgpt.ui.main.FloatingBottomSheet sheet = new tn.eluea.kgpt.ui.main.FloatingBottomSheet(
                                 getContext());
@@ -299,11 +276,19 @@ public class ConfigureModelDialogBox extends DialogBox {
 
                                 String suggested = getSuggestedModel(getConfig().selectedModel, subModelValue);
 
-                                new AlertDialog.Builder(themedContext)
+                                AlertDialog unknownDialog = new AlertDialog.Builder(themedContext)
                                                 .setTitle(R.string.dialog_title_unknown_model)
                                                 .setMessage(themedContext.getString(R.string.dialog_msg_unknown_model,
                                                                 subModelValue, suggested))
-                                                .setPositiveButton(R.string.btn_use_suggestion, (d, w) -> {
+                                                .setPositiveButton(R.string.btn_use_suggestion, null)
+                                                .setNegativeButton(R.string.btn_use_anyway, null)
+                                                .setNeutralButton(R.string.cancel, null)
+                                                .create();
+                                tn.eluea.kgpt.ui.main.BottomSheetHelper.applyBlur(unknownDialog);
+                                unknownDialog.show();
+                                if (unknownDialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE) != null) {
+                                        unknownDialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+                                                .setOnClickListener(bv -> {
                                                         tempModelConfig.putString(LanguageModelField.SubModel.name,
                                                                         suggested);
                                                         if (finalSubModelEditText != null) {
@@ -311,10 +296,8 @@ public class ConfigureModelDialogBox extends DialogBox {
                                                         }
                                                         modelConfig.putAll(tempModelConfig);
 
-                                                        // Save immediately to ContentProvider and notify listeners
                                                         getConfig().saveToProvider();
 
-                                                        // Send broadcast to notify listeners of the change
                                                         android.content.Intent broadcastIntent = new android.content.Intent(
                                                                         tn.eluea.kgpt.ui.UiInteractor.ACTION_DIALOG_RESULT);
                                                         broadcastIntent.putExtra(
@@ -325,11 +308,14 @@ public class ConfigureModelDialogBox extends DialogBox {
                                                                         getConfig().languageModelsConfig);
                                                         getContext().sendBroadcast(broadcastIntent);
 
-                                                        // Go back to model selection instead of closing
+                                                        tn.eluea.kgpt.ui.main.BottomSheetHelper.dismissDialog(unknownDialog);
                                                         sheet.dismiss();
                                                         switchToDialog(DialogType.ChoseModel);
-                                                })
-                                                .setNegativeButton(R.string.btn_use_anyway, (d, w) -> {
+                                                });
+                                }
+                                if (unknownDialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE) != null) {
+                                        unknownDialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE)
+                                                .setOnClickListener(bv -> {
                                                         modelConfig.putAll(tempModelConfig);
 
                                                         getConfig().saveToProvider();
@@ -344,11 +330,16 @@ public class ConfigureModelDialogBox extends DialogBox {
                                                                         getConfig().languageModelsConfig);
                                                         getContext().sendBroadcast(broadcastIntent);
 
+                                                        tn.eluea.kgpt.ui.main.BottomSheetHelper.dismissDialog(unknownDialog);
                                                         sheet.dismiss();
                                                         switchToDialog(DialogType.ChoseModel);
-                                                })
-                                                .setNeutralButton(R.string.cancel, null)
-                                                .show();
+                                                });
+                                }
+                                if (unknownDialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL) != null) {
+                                        unknownDialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL)
+                                                .setOnClickListener(bv ->
+                                                        tn.eluea.kgpt.ui.main.BottomSheetHelper.dismissDialog(unknownDialog));
+                                }
                                 return;
                         }
 

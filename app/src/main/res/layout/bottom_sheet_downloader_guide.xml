@@ -213,7 +213,7 @@
         android:textSize="14sp"
         android:textStyle="bold"
         app:backgroundTint="?attr/colorPrimary"
-        app:cornerRadius="14dp"
+        app:cornerRadius="@dimen/radius_btn_in_sheet"
         app:icon="@drawable/ic_check"
         app:iconGravity="textStart"
         app:iconPadding="8dp"

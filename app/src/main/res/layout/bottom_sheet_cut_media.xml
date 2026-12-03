@@ -105,7 +105,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-        app:cardCornerRadius="16dp"
+        app:cardCornerRadius="@dimen/radius_card_in_sheet"
         app:cardElevation="0dp"
         app:strokeColor="?attr/colorOutlineVariant"
         app:strokeWidth="1dp">
@@ -209,7 +209,7 @@
                     android:padding="0dp"
                     android:text="@string/preset_first_30s"
                     android:textSize="11sp"
-                    app:cornerRadius="10dp" />
+                    app:cornerRadius="@dimen/radius_btn_in_nested" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/chip_preset_60s"
@@ -221,7 +221,7 @@
                     android:padding="0dp"
                     android:text="@string/preset_first_60s"
                     android:textSize="11sp"
-                    app:cornerRadius="10dp" />
+                    app:cornerRadius="@dimen/radius_btn_in_nested" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/chip_preset_full"
@@ -233,7 +233,7 @@
                     android:padding="0dp"
                     android:text="@string/preset_full_media"
                     android:textSize="11sp"
-                    app:cornerRadius="10dp" />
+                    app:cornerRadius="@dimen/radius_btn_in_nested" />
 
             </LinearLayout>
 
@@ -258,7 +258,7 @@
             android:layout_weight="1"
             android:text="@string/btn_reset_cut"
             android:textSize="13sp"
-            app:cornerRadius="14dp" />
+            app:cornerRadius="@dimen/radius_btn_in_sheet" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_apply_cut"
@@ -270,7 +270,7 @@
             android:text="@string/btn_apply_cut"
             android:textSize="13sp"
             android:textStyle="bold"
-            app:cornerRadius="14dp"
+            app:cornerRadius="@dimen/radius_btn_in_sheet"
             app:icon="@drawable/ic_check"
             app:iconGravity="textStart"
             app:iconPadding="4dp" />

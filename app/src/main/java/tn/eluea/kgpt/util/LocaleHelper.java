@@ -42,13 +42,18 @@ public class LocaleHelper {
     }
 
     private static String getPersistedData(Context context, String defaultLanguage) {
-        SharedPreferences preferences = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        return preferences.getString(PREF_LANGUAGE, defaultLanguage);
+        SharedPreferences preferences = SafePrefs.get(context, PREF_NAME);
+        if (preferences != null) {
+            return preferences.getString(PREF_LANGUAGE, defaultLanguage);
+        }
+        return defaultLanguage;
     }
 
     private static void persist(Context context, String language) {
-        SharedPreferences preferences = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        preferences.edit().putString(PREF_LANGUAGE, language).apply();
+        SharedPreferences preferences = SafePrefs.get(context, PREF_NAME);
+        if (preferences != null) {
+            preferences.edit().putString(PREF_LANGUAGE, language).apply();
+        }
     }
 
     @TargetApi(Build.VERSION_CODES.N)
@@ -56,7 +61,7 @@ public class LocaleHelper {
         Locale locale = new Locale(language);
         Locale.setDefault(locale);
 
-        Configuration configuration = context.getResources().getConfiguration();
+        Configuration configuration = new Configuration(context.getResources().getConfiguration());
         configuration.setLocale(locale);
         configuration.setLayoutDirection(locale);
 

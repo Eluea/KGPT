@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 
 <!--
   ~ Copyright (c) 2025 Amr Aldeeb @Eluea
@@ -228,6 +228,6 @@
         android:textAllCaps="false"
         android:textSize="15sp"
         app:backgroundTint="?attr/colorPrimary"
-        app:cornerRadius="12dp" />
+        app:cornerRadius="@dimen/radius_btn_in_sheet" />
 
 </LinearLayout>

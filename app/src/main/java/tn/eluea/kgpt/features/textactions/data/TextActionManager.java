@@ -89,11 +89,13 @@ public class TextActionManager {
      * Get list of enabled actions in order.
      */
     public List<TextAction> getEnabledActions() {
-        boolean coreInstalled = tn.eluea.kgpt.features.downloader.core.DownloaderEngine.getInstance().isCoreInstalled(context);
+        boolean splitInstalled = tn.eluea.kgpt.core.downloader.DownloaderBridge.isSplitInstalled(context);
         if (enabledActions.isEmpty()) {
             // Return default actions if none configured
             List<TextAction> defaults = new ArrayList<>();
-            defaults.add(TextAction.DOWNLOAD);
+            if (splitInstalled) {
+                defaults.add(TextAction.DOWNLOAD);
+            }
             defaults.addAll(Arrays.asList(
                     TextAction.REPHRASE,
                     TextAction.FIX_ERRORS,
@@ -107,7 +109,7 @@ public class TextActionManager {
         }
 
         List<TextAction> result = new ArrayList<>();
-        if (enabledActions.contains(TextAction.DOWNLOAD)) {
+        if (splitInstalled && enabledActions.contains(TextAction.DOWNLOAD)) {
             result.add(TextAction.DOWNLOAD);
         }
         for (TextAction action : TextAction.values()) {
@@ -152,7 +154,8 @@ public class TextActionManager {
             tn.eluea.kgpt.util.Logger.log(e);
         }
 
-        if (!actions.isEmpty() && !actions.contains(TextAction.DOWNLOAD)) {
+        if (!actions.isEmpty() && !actions.contains(TextAction.DOWNLOAD)
+                && tn.eluea.kgpt.core.downloader.DownloaderBridge.isSplitInstalled(context)) {
             boolean explicitlyDisabled = prefs.getBoolean("text_action_disabled_DOWNLOAD", false);
             if (!explicitlyDisabled) {
                 actions.add(TextAction.DOWNLOAD);

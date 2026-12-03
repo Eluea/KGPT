@@ -1,7 +1,7 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 
 <!--
-  ~ Copyright (c) 2025 Amr Aldeeb @Eluea
+  ~ Copyright (c) 2025-2026 Amr Aldeeb @Eluea
   ~ GitHub: https://github.com/Eluea
   ~ Telegram: https://t.me/Eluea
   ~
@@ -53,7 +53,7 @@
             android:background="@drawable/bg_version_chip"
             android:paddingHorizontal="10dp"
             android:paddingVertical="4dp"
-            android:text="@string/version_v4_1_0"
+            android:text="v4.2.0"
             android:textColor="?attr/colorTertiary"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -90,6 +90,6 @@
         android:textSize="15sp"
         android:textColor="?attr/colorOnPrimary"
         app:backgroundTint="?attr/colorPrimary"
-        app:cornerRadius="12dp" />
+        app:cornerRadius="@dimen/radius_btn_in_sheet" />
 
 </LinearLayout>

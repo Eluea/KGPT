@@ -46,11 +46,13 @@ import tn.eluea.kgpt.provider.XposedConfigReader;
 public class SelectionHandler {
 
     public static final String ACTION_COMMIT_TEXT = "tn.eluea.kgpt.ACTION_COMMIT_TEXT";
+    public static final String ACTION_MENU_DISMISSED = "tn.eluea.kgpt.ACTION_MENU_DISMISSED";
     public static final String EXTRA_TEXT_TO_COMMIT = "commit_text";
 
     private static final String PREF_TEXT_ACTIONS_ENABLED = "text_actions_enabled";
     private static final long SELECTION_DEBOUNCE_MS = 600; // Increased from 400ms for better UX
     private static final long MENU_COOLDOWN_MS = 1500; // Reduced from 2000ms for better responsiveness
+    private static final long MENU_STALE_TIMEOUT_MS = 20_000L;
 
     private final java.lang.ref.WeakReference<Context> contextRef;
     private final OnTextActionListener actionListener;
@@ -98,7 +100,16 @@ public class SelectionHandler {
         resultReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
-                if (ACTION_COMMIT_TEXT.equals(intent.getAction())) {
+                if (intent == null || intent.getAction() == null) return;
+                String action = intent.getAction();
+                if (ACTION_MENU_DISMISSED.equals(action)) {
+                    String tgt = intent.getStringExtra("target_package");
+                    String myPkg = context != null ? context.getPackageName() : null;
+                    if (tgt != null && myPkg != null && !tgt.equals(myPkg)) return;
+                    isMenuShowing = false;
+                    return;
+                }
+                if (ACTION_COMMIT_TEXT.equals(action)) {
                     // Drop responses addressed to other hooked processes
                     String tgt = intent.getStringExtra("target_package");
                     String myPkg = context != null ? context.getPackageName() : null;
@@ -107,58 +118,65 @@ public class SelectionHandler {
                     String text = intent.getStringExtra(EXTRA_TEXT_TO_COMMIT);
                     int start = intent.getIntExtra("selection_start", -1);
                     int end = intent.getIntExtra("selection_end", -1);
-
-                    InputMethodService currentIms = currentImsRef != null ? currentImsRef.get() : null;
-                    if (text != null && currentIms != null) {
-                        try {
-                            InputConnection ic = currentIms.getCurrentInputConnection();
-                            if (ic != null) {
-                                ic.beginBatchEdit();
-
-                                if (start >= 0 && end >= 0 && start != end) {
-                                    int selStart = Math.min(start, end);
-                                    int selEnd = Math.max(start, end);
-                                    int selectedLength = selEnd - selStart;
-
-                                    // Method 1: Set selection and delete, then commit
-                                    // First, set cursor to the end of selection
-                                    ic.setSelection(selEnd, selEnd);
-                                    // Delete backwards (the selected text)
-                                    ic.deleteSurroundingText(selectedLength, 0);
-                                    // Now commit the new text at cursor position
-                                    ic.commitText(text, 1);
-
-                                    tn.eluea.kgpt.util.Logger
-                                            .log("Replaced " + selectedLength + " chars at [" + selStart + ", " + selEnd
-                                                    + "] with " + text.length() + " chars");
-                                } else {
-                                    // No valid selection, just commit at cursor
-                                    ic.commitText(text, 1);
-                                    tn.eluea.kgpt.util.Logger.log("Committed text at cursor (no selection)");
-                                }
-
-                                ic.endBatchEdit();
-                            }
-                        } catch (Exception e) {
-                            tn.eluea.kgpt.util.Logger.log("Failed to commit text: " + e.getMessage());
-                        }
-                    }
-                    isMenuShowing = false;
+                    commitTextWhenHostFocused(text, start, end, 0);
                 }
             }
         };
 
-        IntentFilter filter = new IntentFilter(ACTION_COMMIT_TEXT);
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(ACTION_COMMIT_TEXT);
+        filter.addAction(ACTION_MENU_DISMISSED);
         // Use ContextCompat for proper backward compatibility
         ContextCompat.registerReceiver(context, resultReceiver, filter, ContextCompat.RECEIVER_EXPORTED);
         receiverRegistered = true;
+    }
+
+    private void commitTextWhenHostFocused(String text, int start, int end, int attempt) {
+        InputMethodService currentIms = currentImsRef != null ? currentImsRef.get() : null;
+        if (text == null || currentIms == null) {
+            isMenuShowing = false;
+            return;
+        }
+        android.view.inputmethod.EditorInfo ei = currentIms.getCurrentInputEditorInfo();
+        InputConnection ic = currentIms.getCurrentInputConnection();
+        if ((ic == null || (ei != null && "tn.eluea.kgpt".equals(ei.packageName))) && attempt < 15) {
+            debounceHandler.postDelayed(() -> commitTextWhenHostFocused(text, start, end, attempt + 1), 60L);
+            return;
+        }
+        if (ic == null) {
+            android.util.Log.w("KGPT_Selection", "No InputConnection available after wait; skipping commit");
+            isMenuShowing = false;
+            return;
+        }
+        try {
+            ic.beginBatchEdit();
+            if (start >= 0 && end >= 0 && start != end) {
+                int selStart = Math.min(start, end);
+                int selEnd = Math.max(start, end);
+                int selectedLength = selEnd - selStart;
+                ic.setSelection(selEnd, selEnd);
+                ic.deleteSurroundingText(selectedLength, 0);
+                ic.commitText(text, 1);
+                tn.eluea.kgpt.util.Logger.log("Replaced " + selectedLength + " chars at ["
+                        + selStart + ", " + selEnd + "] with " + text.length() + " chars");
+            } else {
+                ic.commitText(text, 1);
+                tn.eluea.kgpt.util.Logger.log("Committed text at cursor (no selection)");
+            }
+            ic.endBatchEdit();
+            lastMenuShowTime = System.currentTimeMillis();
+        } catch (Exception e) {
+            android.util.Log.w("KGPT_Selection", "Failed to commit text: " + e.getMessage());
+        } finally {
+            isMenuShowing = false;
+        }
     }
 
     /**
      * Check if the text actions feature is enabled.
      */
     public boolean isEnabled() {
-        return XposedConfigReader.getBoolean(PREF_TEXT_ACTIONS_ENABLED, true);
+        return XposedConfigReader.getBoolean(PREF_TEXT_ACTIONS_ENABLED, false);
     }
 
     /**
@@ -274,8 +292,13 @@ public class SelectionHandler {
         }
 
         if (isMenuShowing) {
-            tn.eluea.kgpt.util.Logger.log("Menu already showing, skipping");
-            return;
+            if (now - lastMenuShowTime > MENU_STALE_TIMEOUT_MS) {
+                tn.eluea.kgpt.util.Logger.log("Stale menu flag expired, resetting isMenuShowing");
+                isMenuShowing = false;
+            } else {
+                tn.eluea.kgpt.util.Logger.log("Menu already showing, skipping");
+                return;
+            }
         }
 
         Context context = contextRef.get();
@@ -288,19 +311,17 @@ public class SelectionHandler {
         isMenuShowing = true;
 
         try {
-            // Calculate position (upper third of screen)
-            int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
-            int positionY = screenHeight / 4;
-
-            // Launch the menu activity with explicit component name
+            // Launch the floating menu activity in an isolated empty-affinity task
+            // so MainActivity is NEVER pulled to the foreground from Recents.
             Intent intent = new Intent();
             intent.setComponent(new android.content.ComponentName("tn.eluea.kgpt", "tn.eluea.kgpt.features.textactions.ui.TextActionsMenuActivity"));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                    | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             intent.putExtra(TextActionsMenuActivity.EXTRA_SELECTED_TEXT, selectedText);
             intent.putExtra("selection_start", start);
             intent.putExtra("selection_end", end);
-            intent.putExtra(TextActionsMenuActivity.EXTRA_READONLY, false);
+            intent.putExtra(TextActionsMenuActivity.EXTRA_READONLY, !isEditableTarget(ims));
             // Echo target so the commit broadcast only affects this IME
             intent.putExtra("target_package", context.getPackageName());
 
@@ -312,6 +333,35 @@ public class SelectionHandler {
             tn.eluea.kgpt.util.Logger.log("Failed to show text actions menu: " + e.getMessage());
             isMenuShowing = false;
         }
+    }
+
+    /**
+     * Checks whether the current IME target supports in-place text editing.
+     */
+    private boolean isEditableTarget(InputMethodService ims) {
+        if (ims == null) {
+            return false;
+        }
+        InputConnection ic = ims.getCurrentInputConnection();
+        if (ic == null) {
+            return false;
+        }
+        android.view.inputmethod.EditorInfo ei = ims.getCurrentInputEditorInfo();
+        if (ei != null && ei.inputType == android.text.InputType.TYPE_NULL) {
+            return false;
+        }
+        return true;
+    }
+
+    public static boolean isEditableTarget(android.view.View view) {
+        if (view instanceof android.widget.EditText) {
+            return view.isEnabled() && ((android.widget.EditText) view).isFocusable();
+        }
+        if (view instanceof android.widget.TextView) {
+            android.widget.TextView tv = (android.widget.TextView) view;
+            return tv.isEnabled() && tv.onCheckIsTextEditor();
+        }
+        return false;
     }
 
     /**

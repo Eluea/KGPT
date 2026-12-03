@@ -1,22 +1,9 @@
 /*
- * Copyright (c) 2025 Amr Aldeeb @Eluea
+ * Copyright (c) 2025-2026 Amr Aldeeb @Eluea
  * GitHub: https://github.com/Eluea
  * Telegram: https://t.me/Eluea
  *
  * Licensed under the GPLv3.
- */
-/*
- * Copyright (C) 2024-2025 Amr Aldeeb @Eluea
- * 
- * This file is part of KGPT - a fork of KeyboardGPT.
- * 
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- * 
- * GitHub: https://github.com/Eluea
- * Telegram: https://t.me/Eluea
  */
 package tn.eluea.kgpt.llm;
 
@@ -28,8 +15,10 @@ import org.reactivestreams.Publisher;
 import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import tn.eluea.kgpt.SPManager;
 import tn.eluea.kgpt.listener.GenerativeAIListener;
@@ -38,40 +27,63 @@ import tn.eluea.kgpt.llm.internet.SimpleInternetProvider;
 import tn.eluea.kgpt.llm.publisher.SimpleStringPublisher;
 
 /**
- * Simplified AI Controller for use in app context (not Xposed context).
- * Does not depend on MainHook or UiInteractor.
+ * Simplified AI Controller for use in app context (ProcessTextActivity, etc.).
+ * Executes network I/O strictly on a background worker thread.
  */
 public class SimpleAIController {
     private static final String TAG = "KGPT_SimpleAI";
+    private static final ExecutorService WORKER = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "KGPT_SimpleAIWorker");
+        t.setDaemon(true);
+        return t;
+    });
 
-    private LanguageModelClient mModelClient = null;
+    private volatile LanguageModelClient mModelClient = null;
     private final SPManager mSPManager;
     private final Handler mMainHandler;
-    private final List<GenerativeAIListener> mListeners = new ArrayList<>();
+    private final List<GenerativeAIListener> mListeners = new CopyOnWriteArrayList<>();
 
     public SimpleAIController() {
         mSPManager = SPManager.getInstance();
         mMainHandler = new Handler(Looper.getMainLooper());
-
-        if (mSPManager.hasLanguageModel()) {
-            setModel(mSPManager.getLanguageModel());
-        } else {
-            mModelClient = LanguageModelClient.forModel(LanguageModel.Gemini);
-        }
-
-        // Set internet provider
-        if (mModelClient != null) {
-            mModelClient.setInternetProvider(new SimpleInternetProvider());
-        }
+        refreshModelFromStore();
     }
 
-    private void setModel(LanguageModel model) {
-        Log.d(TAG, "setModel " + model.label);
-        mModelClient = LanguageModelClient.forModel(model);
-        for (LanguageModelField field : LanguageModelField.values()) {
-            mModelClient.setField(field, mSPManager.getLanguageModelField(model, field));
+    private synchronized void refreshModelFromStore() {
+        if (tn.eluea.kgpt.llm.model.CustomProviderManager.getInstance().isCustomProviderSelected()) {
+            tn.eluea.kgpt.llm.model.CustomProvider p =
+                    tn.eluea.kgpt.llm.model.CustomProviderManager.getInstance().getSelectedCustomProvider();
+            if (p != null) {
+                tn.eluea.kgpt.llm.client.CustomProviderClient customClient =
+                        new tn.eluea.kgpt.llm.client.CustomProviderClient(p);
+                String apiKey = tn.eluea.kgpt.llm.model.CustomProviderManager.getInstance()
+                        .getCustomProviderApiKey(p.getId());
+                String subModel = tn.eluea.kgpt.llm.model.CustomProviderManager.getInstance()
+                        .getCustomProviderSubModel(p.getId());
+                customClient.setField(LanguageModelField.ApiKey, apiKey);
+                if (subModel != null && !subModel.isEmpty()) {
+                    customClient.setField(LanguageModelField.SubModel, subModel);
+                }
+                customClient.setInternetProvider(new SimpleInternetProvider());
+                mModelClient = customClient;
+                return;
+            }
         }
-        mModelClient.setInternetProvider(new SimpleInternetProvider());
+
+        LanguageModel model = mSPManager.hasLanguageModel()
+                ? mSPManager.getLanguageModel()
+                : LanguageModel.Gemini;
+        setModel(model);
+    }
+
+    private synchronized void setModel(LanguageModel model) {
+        Log.d(TAG, "setModel " + model.label);
+        LanguageModelClient client = LanguageModelClient.forModel(model);
+        for (LanguageModelField field : LanguageModelField.values()) {
+            client.setField(field, mSPManager.getLanguageModelField(model, field));
+        }
+        client.setInternetProvider(new SimpleInternetProvider());
+        mModelClient = client;
     }
 
     public boolean needModelClient() {
@@ -79,9 +91,10 @@ public class SimpleAIController {
     }
 
     public boolean needApiKey() {
-        return mModelClient == null ||
-                mModelClient.getApiKey() == null ||
-                mModelClient.getApiKey().isEmpty();
+        LanguageModelClient client = mModelClient;
+        return client == null ||
+                client.getApiKey() == null ||
+                client.getApiKey().isEmpty();
     }
 
     public void addListener(GenerativeAIListener listener) {
@@ -97,98 +110,88 @@ public class SimpleAIController {
     }
 
     public void generateResponse(String prompt, String systemMessage) {
-        Log.d(TAG, "Getting response for text length: " + prompt.length());
-
-        if (prompt.isEmpty()) {
+        if (prompt == null || prompt.isEmpty()) {
             return;
         }
 
-        // Notify prepare on main thread
         mMainHandler.post(() -> {
             for (GenerativeAIListener l : mListeners) {
                 l.onAIPrepare();
             }
         });
 
-        Publisher<String> publisher;
-        if (needModelClient() || needApiKey()) {
-            String missingKeyMsg = "Missing API Key. Please configure your API key in KGPT settings.";
-            try {
-                android.content.Context ctx = tn.eluea.kgpt.ui.UiInteractor.getInstance().getContext();
-                if (ctx != null) {
-                    missingKeyMsg = ctx.getString(tn.eluea.kgpt.R.string.missing_api_key_generic);
-                }
-            } catch (Exception e) {
-                // formatting or context error
-            }
-            publisher = new SimpleStringPublisher(missingKeyMsg);
-        } else {
-            publisher = mModelClient.submitPrompt(prompt, systemMessage);
-        }
+        WORKER.execute(() -> {
+            refreshModelFromStore();
 
-        publisher.subscribe(new Subscriber<String>() {
-            boolean completed = false;
-            boolean hasError = false;
-
-            @Override
-            public void onSubscribe(Subscription s) {
-                s.request(Long.MAX_VALUE);
-            }
-
-            @Override
-            public void onNext(String s) {
-                if (s == null || s.isEmpty()) {
-                    return;
-                }
-
-                Log.d(TAG, "onNext: string with length " + s.length());
-
-                mMainHandler.post(() -> {
-                    for (GenerativeAIListener l : mListeners) {
-                        l.onAINext(s);
+            Publisher<String> publisher;
+            if (needModelClient() || needApiKey()) {
+                String missingKeyMsg = "Missing API Key. Please configure your API key in KGPT settings.";
+                try {
+                    android.content.Context ctx = tn.eluea.kgpt.KGPTApplication.getContext();
+                    if (ctx != null) {
+                        missingKeyMsg = ctx.getString(tn.eluea.kgpt.R.string.missing_api_key_generic);
                     }
-                });
-            }
-
-            @Override
-            public void onError(Throwable t) {
-                if (completed || hasError) {
-                    Log.d(TAG, "Skipping duplicate onError");
-                    return;
+                } catch (Exception ignored) {
                 }
-                hasError = true;
-                completed = true;
-
-                Log.e(TAG, "AI Error", t);
-
-                // Notify listeners about the error on main thread
-                mMainHandler.post(() -> {
-                    for (GenerativeAIListener l : mListeners) {
-                        l.onAIError(t);
-                    }
-                });
+                publisher = new SimpleStringPublisher(missingKeyMsg);
+            } else {
+                publisher = mModelClient.submitPrompt(prompt, systemMessage);
             }
 
-            @Override
-            public void onComplete() {
-                if (completed) {
-                    Log.d(TAG, "Skipping duplicate onComplete");
-                    return;
+            publisher.subscribe(new Subscriber<String>() {
+                boolean completed = false;
+                boolean hasError = false;
+
+                @Override
+                public void onSubscribe(Subscription s) {
+                    s.request(Long.MAX_VALUE);
                 }
-                completed = true;
 
-                Log.d(TAG, "Done");
-
-                mMainHandler.post(() -> {
-                    for (GenerativeAIListener l : mListeners) {
-                        l.onAIComplete();
+                @Override
+                public void onNext(String s) {
+                    if (s == null || s.isEmpty()) {
+                        return;
                     }
-                });
-            }
+                    mMainHandler.post(() -> {
+                        for (GenerativeAIListener l : mListeners) {
+                            l.onAINext(s);
+                        }
+                    });
+                }
+
+                @Override
+                public void onError(Throwable t) {
+                    if (completed || hasError) {
+                        return;
+                    }
+                    hasError = true;
+                    completed = true;
+                    Log.e(TAG, "AI Error", t);
+                    mMainHandler.post(() -> {
+                        for (GenerativeAIListener l : mListeners) {
+                            l.onAIError(t);
+                        }
+                    });
+                }
+
+                @Override
+                public void onComplete() {
+                    if (completed) {
+                        return;
+                    }
+                    completed = true;
+                    mMainHandler.post(() -> {
+                        for (GenerativeAIListener l : mListeners) {
+                            l.onAIComplete();
+                        }
+                    });
+                }
+            });
         });
     }
 
     public LanguageModel getLanguageModel() {
-        return mModelClient != null ? mModelClient.getLanguageModel() : LanguageModel.Gemini;
+        LanguageModelClient client = mModelClient;
+        return client != null ? client.getLanguageModel() : LanguageModel.Gemini;
     }
 }

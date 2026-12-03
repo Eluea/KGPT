@@ -7,20 +7,48 @@
  */
 package tn.eluea.kgpt.ui.lab;
 
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
 import tn.eluea.kgpt.R;
-
+import tn.eluea.kgpt.core.downloader.DownloaderBridge;
+import tn.eluea.kgpt.core.downloader.SplitCompatVerifier;
+import tn.eluea.kgpt.core.downloader.SplitDownloaderManager;
 import tn.eluea.kgpt.ui.main.MainActivity;
 
 public class LabFragment extends Fragment {
+
+    private final ActivityResultLauncher<String[]> localSplitApkLauncher = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(),
+            (Uri uri) -> {
+                if (uri != null && isAdded()) {
+                    SplitDownloaderManager.installFromUri(requireContext(), uri, new SplitDownloaderManager.ActionCallback() {
+                        @Override
+                        public void onComplete(boolean success, String message) {
+                            if (!isAdded()) return;
+                            if (success) {
+                                Toast.makeText(requireContext(), R.string.split_downloader_installed_toast, Toast.LENGTH_SHORT).show();
+                                SplitDownloaderManager.openDownloaderAfterInstall(requireContext());
+                            } else {
+                                Toast.makeText(requireContext(),
+                                        message != null ? message : "Failed to install Split APK",
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        }
+                    });
+                }
+            }
+    );
 
     @Nullable
     @Override
@@ -45,12 +73,6 @@ public class LabFragment extends Fragment {
     }
 
     private void initViews(View view) {
-        // Hide back button since Lab is now a main navigation tab
-        View btnBack = view.findViewById(R.id.btn_back);
-        if (btnBack != null) {
-            btnBack.setVisibility(View.GONE);
-        }
-
         // App Triggers feature
         view.findViewById(R.id.card_app_triggers).setOnClickListener(v -> {
             if (getActivity() instanceof MainActivity) {
@@ -65,12 +87,41 @@ public class LabFragment extends Fragment {
             }
         });
 
-        // Media Downloader feature
+        // Gboard Vision feature
+        View cardVision = view.findViewById(R.id.card_gboard_vision);
+        if (cardVision != null) {
+            cardVision.setOnClickListener(v -> {
+                if (getActivity() instanceof MainActivity) {
+                    ((MainActivity) getActivity()).navigateToGboardVision();
+                }
+            });
+        }
+
+        // Media Downloader feature (Modular Split APK)
         View cardDownloader = view.findViewById(R.id.card_media_downloader);
         if (cardDownloader != null) {
             cardDownloader.setOnClickListener(v -> {
-                android.content.Intent intent = new android.content.Intent(requireContext(), tn.eluea.kgpt.features.downloader.ui.MediaDownloaderActivity.class);
-                startActivity(intent);
+                DownloaderBridge.Provider provider = DownloaderBridge.getProvider(requireContext());
+                if (provider != null) {
+                    provider.openDownloaderSettings(requireContext());
+                } else {
+                    if (SplitDownloaderManager.isSplitInstalled(requireContext())
+                            && !SplitCompatVerifier.isInstalledSplitCompatible(requireContext())) {
+                        Toast.makeText(requireContext(),
+                                R.string.split_downloader_incompatible_installed,
+                                Toast.LENGTH_LONG).show();
+                    }
+                    SplitDownloaderBottomSheet.showInstallSheet(
+                            requireContext(),
+                            () -> localSplitApkLauncher.launch(new String[]{
+                                    "application/vnd.android.package-archive", "*/*"
+                            }),
+                            () -> {
+                                if (!isAdded()) return;
+                                SplitDownloaderManager.openDownloaderAfterInstall(requireContext());
+                            }
+                    );
+                }
             });
         }
     }

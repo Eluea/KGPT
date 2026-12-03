@@ -36,7 +36,6 @@ import tn.eluea.kgpt.backup.BackupWarningDialog;
 public class BackupSettingsActivity extends AppCompatActivity {
 
     private LinearLayout btnLocalExport, btnLocalImport;
-    private ImageView btnBack;
 
     private BackupManager backupManager;
 
@@ -47,20 +46,51 @@ public class BackupSettingsActivity extends AppCompatActivity {
     private String pendingRestoreJson;
 
     @Override
+    protected void attachBaseContext(android.content.Context newBase) {
+        super.attachBaseContext(tn.eluea.kgpt.util.LocaleHelper.onAttach(newBase));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Apply dynamic Material You & AMOLED theme before super.onCreate
+        tn.eluea.kgpt.util.MaterialYouManager.getInstance(this).applyTheme(this);
         super.onCreate(savedInstanceState);
 
-        // Apply dynamic Material You & AMOLED theme
-        tn.eluea.kgpt.util.MaterialYouManager.getInstance(this).applyTheme(this);
-
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         setContentView(R.layout.activity_backup_settings);
+        tn.eluea.kgpt.ui.main.BottomSheetHelper.prepareEdgeToEdgeWindow(getWindow(), this);
 
         backupManager = new BackupManager(this);
 
         setupLaunchers();
         initViews();
+        setupWindowInsets();
         setupListeners();
         applyAmoledIfNeeded();
+        tn.eluea.kgpt.ui.view.WinterModeHelper.attach(this);
+    }
+
+    private void setupWindowInsets() {
+        View coordinator = findViewById(R.id.coordinator);
+        View rootLayout = findViewById(R.id.root_layout);
+        if (coordinator == null || rootLayout == null) return;
+
+        final int baseLeft = rootLayout.getPaddingLeft();
+        final int baseTop = rootLayout.getPaddingTop();
+        final int baseRight = rootLayout.getPaddingRight();
+        final int baseBottom = rootLayout.getPaddingBottom();
+
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(coordinator, (v, windowInsets) -> {
+            androidx.core.graphics.Insets bars = windowInsets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                            | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            rootLayout.setPadding(
+                    baseLeft + bars.left,
+                    baseTop + bars.top,
+                    baseRight + bars.right,
+                    baseBottom + bars.bottom);
+            return windowInsets;
+        });
     }
 
     private void setupLaunchers() {
@@ -90,16 +120,11 @@ public class BackupSettingsActivity extends AppCompatActivity {
     }
 
     private void initViews() {
-        btnBack = findViewById(R.id.btn_back);
         btnLocalExport = findViewById(R.id.btn_local_export);
         btnLocalImport = findViewById(R.id.btn_local_import);
     }
 
     private void setupListeners() {
-        if (btnBack != null) {
-            btnBack.setOnClickListener(v -> finish());
-        }
-
         // Local Export
         if (btnLocalExport != null) {
             btnLocalExport.setOnClickListener(v -> startLocalBackup());
@@ -141,7 +166,8 @@ public class BackupSettingsActivity extends AppCompatActivity {
                 Toast.makeText(this, getString(R.string.export_failed), Toast.LENGTH_LONG).show();
             }
         } catch (Exception e) {
-            Toast.makeText(this, "Backup failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            String errMsg = e.getMessage() != null ? e.getMessage() : getString(R.string.unknown_error);
+            Toast.makeText(this, getString(R.string.backup_failed_fmt, errMsg), Toast.LENGTH_LONG).show();
         } finally {
             pendingBackupOptions = null;
         }
@@ -163,38 +189,71 @@ public class BackupSettingsActivity extends AppCompatActivity {
 
         BackupManager.BackupAnalysis analysis = backupManager.analyzeBackup(json);
         if (!analysis.valid) {
-            Toast.makeText(this, "Invalid backup: " + analysis.errorMessage, Toast.LENGTH_LONG).show();
+            String errMsg = analysis.errorMessage != null ? analysis.errorMessage : getString(R.string.unknown_error);
+            Toast.makeText(this, getString(R.string.backup_invalid_fmt, errMsg), Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (analysis.availableOptions.isEmpty()) {
+            Toast.makeText(this, R.string.backup_empty_error, Toast.LENGTH_LONG).show();
             return;
         }
 
         pendingRestoreJson = json;
         BackupOptionsBottomSheet.forRestore(this, analysis.availableOptions, selectedOptions -> {
-            new MaterialAlertDialogBuilder(this)
+            androidx.appcompat.app.AlertDialog restoreDialog = new MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.title_settings_restore)
                     .setMessage(R.string.desc_settings_restore)
-                    .setPositiveButton(R.string.btn_ok, (dialog, which) -> {
+                    .setPositiveButton(R.string.btn_ok, null)
+                    .setNegativeButton(R.string.cancel, null)
+                    .create();
+            tn.eluea.kgpt.ui.main.BottomSheetHelper.applyBlur(restoreDialog);
+            restoreDialog.show();
+            tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
+                    restoreDialog, android.content.DialogInterface.BUTTON_POSITIVE, () -> {
                         BackupManager.RestoreResult result = backupManager.restoreBackup(pendingRestoreJson, selectedOptions);
                         if (result.success) {
-                            showRestartDialog(result.itemsRestored);
+                            if (selectedOptions.isSelected(BackupOptions.Option.APP_TRIGGERS)) {
+                                tn.eluea.kgpt.ui.lab.apptrigger.AppTriggerManager tm =
+                                        tn.eluea.kgpt.ui.lab.apptrigger.AppTriggerManager.getInstance();
+                                if (tm != null) {
+                                    tm.reloadTriggers();
+                                }
+                            }
+                            String restoredSummary = (result.restoredItems != null && !result.restoredItems.isEmpty())
+                                    ? android.text.TextUtils.join(", ", result.restoredItems)
+                                    : String.valueOf(result.itemsRestored);
+                            showRestartDialog(restoredSummary);
                         } else {
-                            Toast.makeText(this, "Restore failed: " + result.errorMessage, Toast.LENGTH_LONG).show();
+                            String errMsg = result.errorMessage != null
+                                    ? result.errorMessage
+                                    : getString(R.string.unknown_error);
+                            Toast.makeText(this, getString(R.string.restore_failed_fmt, errMsg), Toast.LENGTH_LONG).show();
                         }
                         pendingRestoreJson = null;
-                    })
-                    .setNegativeButton(R.string.cancel, null)
-                    .show();
+                    });
+            tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
+                    restoreDialog, android.content.DialogInterface.BUTTON_NEGATIVE, null);
         }).show();
     }
 
-    private void showRestartDialog(int itemsRestored) {
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("Restore Complete")
-                .setMessage("Successfully restored " + itemsRestored + " items. Please restart the app to apply all changes.")
-                .setPositiveButton("Restart Now", (dialog, which) -> {
+    private void showRestartDialog(String restoredSummary) {
+        androidx.appcompat.app.AlertDialog restartDialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.restore_complete_title)
+                .setMessage(getString(R.string.restore_complete_msg_fmt, restoredSummary))
+                .setPositiveButton(R.string.btn_restart_now, null)
+                .setNegativeButton(R.string.btn_later, null)
+                .setCancelable(true)
+                .create();
+        tn.eluea.kgpt.ui.main.BottomSheetHelper.applyBlur(restartDialog);
+        tn.eluea.kgpt.util.DialogMotionHelper.setCancelable(restartDialog, true);
+        restartDialog.show();
+        tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
+                restartDialog, android.content.DialogInterface.BUTTON_POSITIVE, () -> {
                     KGPTApplication.restartApp(this);
-                })
-                .setCancelable(false)
-                .show();
+                });
+        tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
+                restartDialog, android.content.DialogInterface.BUTTON_NEGATIVE, null);
     }
 
     private void applyAmoledIfNeeded() {

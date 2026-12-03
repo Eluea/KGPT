@@ -177,7 +177,7 @@ public class PatternsAdapter extends RecyclerView.Adapter<PatternsAdapter.Patter
                 case CommandAI:
                     return "Write a poem about nature" + symbol;
                 case CommandCustom:
-                    return "Hello world /translate" + symbol;
+                    return "Hello world " + symbol + "translate" + symbol;
                 case FormatItalic:
                     return "important text" + symbol;
                 case FormatBold:
@@ -190,6 +190,12 @@ public class PatternsAdapter extends RecyclerView.Adapter<PatternsAdapter.Patter
                     return "latest news about AI" + symbol;
                 case MediaDownloader:
                     return "https://youtu.be/xyz " + symbol;
+                case VisionFull:
+                    return "Explain this" + symbol;
+                case VisionCrop:
+                    return "Suggest a reply" + symbol;
+                case VisionGallery:
+                    return symbol;
                 case Settings:
                     return symbol;
                 default:
@@ -229,8 +235,9 @@ public class PatternsAdapter extends RecyclerView.Adapter<PatternsAdapter.Patter
                 case CommandAI:
                     return context.getString(R.string.pattern_desc_ai_trigger, symbol);
                 case CommandCustom:
-                    // Don't pass symbol to avoid String.format crash due to "%command%" in string
-                    return context.getString(R.string.pattern_desc_custom_command);
+                    return context.getString(R.string.pattern_desc_custom_command)
+                            .replace("%1$s", symbol)
+                            .replace("%s", symbol);
                 case FormatItalic:
                     return context.getString(R.string.pattern_desc_italic, symbol);
                 case FormatBold:
@@ -243,6 +250,12 @@ public class PatternsAdapter extends RecyclerView.Adapter<PatternsAdapter.Patter
                     return context.getString(R.string.pattern_desc_web_search, symbol);
                 case MediaDownloader:
                     return context.getString(R.string.pattern_desc_downloader, symbol);
+                case VisionFull:
+                    return context.getString(R.string.pattern_desc_vision_full, symbol);
+                case VisionCrop:
+                    return context.getString(R.string.pattern_desc_vision_crop, symbol);
+                case VisionGallery:
+                    return context.getString(R.string.pattern_desc_vision_gallery, symbol);
                 default:
                     return context.getString(type.exampleResId, symbol);
             }

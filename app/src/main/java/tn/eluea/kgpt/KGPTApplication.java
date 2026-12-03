@@ -51,11 +51,25 @@ public class KGPTApplication extends Application {
         super.onCreate();
         instance = this;
 
-        // Initialize SPManager to ensure we can read prefs
+        boolean unlocked = tn.eluea.kgpt.util.SafePrefs.isUserUnlocked(this);
+
+        // Initialize SPManager to ensure we can read prefs (ConfigProvider supports Direct Boot)
         tn.eluea.kgpt.SPManager.init(this);
 
-        // Initialize LSPosed Modern Service helper
+        // Initialize LSPosed Modern Service helper & mirror authoritative local prefs to RemotePreferences on bind
         tn.eluea.kgpt.util.LSPosedHelper.init(this);
+        tn.eluea.kgpt.util.LSPosedHelper.addServiceBindListener(() -> {
+            java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+                try {
+                    if (SPManager.isReady()) {
+                        SPManager.getInstance().getClient().syncProviderToRemote();
+                    }
+                } catch (Throwable t) {
+                    android.util.Log.w("KGPTApplication", "RemotePreferences sync on bind failed: " + t.getMessage());
+                }
+            });
+        }, null);
+        registerGlobalHeartbeatPongReceiver();
 
         // Apply theme globally before any activity is created
         applyGlobalTheme();
@@ -63,41 +77,59 @@ public class KGPTApplication extends Application {
         // Sync component state (ProcessTextActivity) with preferences
         syncComponentState();
 
-        // Initialize Update Checker (WorkManager for periodic checks)
-        initializeUpdateChecker();
+        if (unlocked) {
+            initializePostUnlockComponents();
+        } else {
+            // Defer credential-storage dependent initialization until user unlocks the device
+            android.content.IntentFilter unlockFilter =
+                    new android.content.IntentFilter(android.content.Intent.ACTION_USER_UNLOCKED);
+            registerReceiver(new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(android.content.Context context, android.content.Intent intent) {
+                    if (android.content.Intent.ACTION_USER_UNLOCKED.equals(intent.getAction())) {
+                        try {
+                            unregisterReceiver(this);
+                        } catch (Exception e) {
+                            android.util.Log.w("KGPTApplication", "Receiver unregister warning: " + e.getMessage());
+                        }
+                        tn.eluea.kgpt.SPManager.init(getApplicationContext());
+                        tn.eluea.kgpt.util.LocaleHelper.setLocale(
+                                getApplicationContext(),
+                                tn.eluea.kgpt.util.LocaleHelper.getLanguage(getApplicationContext())
+                        );
+                        applyGlobalTheme();
+                        initializePostUnlockComponents();
+                        tn.eluea.kgpt.util.Logger.log(
+                                "KGPTApplication: Post-unlock initialization completed after ACTION_USER_UNLOCKED");
+                    }
+                }
+            }, unlockFilter);
+        }
 
-        // Pre-initialize DownloaderEngine in background thread for instant downloads
-        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
-            try {
-                tn.eluea.kgpt.features.downloader.core.DownloaderEngine.getInstance().init(this);
-            } catch (Throwable t) {
-                android.util.Log.e("KGPTApplication", "DownloaderEngine pre-init error", t);
-            }
-        });
-
-        // Initialize Material You Manager and register callback for global theming
-        tn.eluea.kgpt.util.MaterialYouManager manager = tn.eluea.kgpt.util.MaterialYouManager.getInstance(this);
+        // Register callback for global theming (MaterialYouManager handles Direct Boot safely)
         registerActivityLifecycleCallbacks(new android.app.Application.ActivityLifecycleCallbacks() {
             @Override
             public void onActivityPreCreated(android.app.Activity activity, android.os.Bundle savedInstanceState) {
                 // This is called BEFORE inflation, ensuring theme applies correctly (API 29+)
-                manager.applyTheme(activity);
+                tn.eluea.kgpt.util.MaterialYouManager manager =
+                        tn.eluea.kgpt.util.MaterialYouManager.getInstance(activity);
+                if (manager != null) {
+                    manager.applyTheme(activity);
+                }
             }
 
             @Override
             public void onActivityCreated(android.app.Activity activity, android.os.Bundle savedInstanceState) {
                 activityList.add(new java.lang.ref.WeakReference<>(activity));
-                // Fallback for API < 29: Theme might not apply to already inflated views
-                // without recreate,
-                // but we call it here just in case specific setup is needed.
-                // Note: For full Material You support (API 31+), onActivityPreCreated handles
-                // it.
                 if (android.os.Build.VERSION.SDK_INT < 29) {
-                    manager.applyTheme(activity);
+                    tn.eluea.kgpt.util.MaterialYouManager manager =
+                            tn.eluea.kgpt.util.MaterialYouManager.getInstance(activity);
+                    if (manager != null) {
+                        manager.applyTheme(activity);
+                    }
                 }
             }
 
-            // Unused callbacks
             @Override
             public void onActivityStarted(android.app.Activity activity) {
             }
@@ -152,25 +184,81 @@ public class KGPTApplication extends Application {
         }
     }
 
+    private void registerGlobalHeartbeatPongReceiver() {
+        try {
+            android.content.IntentFilter filter =
+                    new android.content.IntentFilter("tn.eluea.kgpt.ACTION_MODULE_STATUS_PONG");
+            androidx.core.content.ContextCompat.registerReceiver(
+                    this,
+                    new android.content.BroadcastReceiver() {
+                        @Override
+                        public void onReceive(android.content.Context context, android.content.Intent intent) {
+                            if (intent == null || !SPManager.isReady()) return;
+                            long now = System.currentTimeMillis();
+                            String pkg = intent.getStringExtra("pkg");
+                            SPManager.getInstance().getConfigClient()
+                                    .putString("module_activation_heartbeat", String.valueOf(now));
+                            if (pkg != null && !pkg.isEmpty()) {
+                                SPManager.getInstance().getConfigClient()
+                                        .putString("module_activation_process", pkg);
+                            }
+                        }
+                    },
+                    filter,
+                    androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+            );
+        } catch (Throwable t) {
+            android.util.Log.w("KGPTApplication", "Failed to register heartbeat PONG receiver: " + t.getMessage());
+        }
+    }
+
     private void syncComponentState() {
         try {
             tn.eluea.kgpt.provider.ConfigClient configClient = new tn.eluea.kgpt.provider.ConfigClient(this);
-            boolean enabled = configClient.getBoolean("text_actions_enabled", true);
+            boolean enabled = configClient.getBoolean("text_actions_enabled", false);
             configClient.destroy();
+            syncProcessTextComponentState(this, enabled);
+        } catch (Exception e) {
+            tn.eluea.kgpt.util.Logger.error("KGPTApplication: Failed to sync component state: " + e.getMessage());
+        }
+    }
 
-            android.content.pm.PackageManager pm = getPackageManager();
+    public static void syncProcessTextComponentState(android.content.Context context, boolean enabled) {
+        if (context == null) return;
+        try {
+            android.content.pm.PackageManager pm = context.getPackageManager();
             android.content.ComponentName componentName = new android.content.ComponentName(
-                    this, tn.eluea.kgpt.features.textactions.ui.ProcessTextActivity.class);
+                    context, tn.eluea.kgpt.features.textactions.ui.ProcessTextActivity.class);
 
             int newState = enabled ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                     : android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
 
-            pm.setComponentEnabledSetting(componentName, newState, android.content.pm.PackageManager.DONT_KILL_APP);
+            if (pm.getComponentEnabledSetting(componentName) != newState) {
+                pm.setComponentEnabledSetting(componentName, newState, android.content.pm.PackageManager.DONT_KILL_APP);
+            }
             tn.eluea.kgpt.util.Logger
                     .log("KGPTApplication: ProcessTextActivity state synced to: " + (enabled ? "ENABLED" : "DISABLED"));
         } catch (Exception e) {
-            tn.eluea.kgpt.util.Logger.error("KGPTApplication: Failed to sync component state: " + e.getMessage());
+            tn.eluea.kgpt.util.Logger.error("KGPTApplication: Failed to sync ProcessTextActivity state: " + e.getMessage());
         }
+    }
+
+    private void initializePostUnlockComponents() {
+        ensureWinterDefaultV416(this);
+        ensureTextActionsDefaultDisabled(this);
+        tn.eluea.kgpt.util.MaterialYouManager.getInstance(this);
+
+        // Initialize Update Checker (WorkManager requires credential-encrypted DB)
+        initializeUpdateChecker();
+
+        // Pre-initialize DownloaderEngine in background thread only if Downloader Split is installed
+        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                tn.eluea.kgpt.core.downloader.DownloaderBridge.initIfInstalled(this);
+            } catch (Throwable t) {
+                android.util.Log.e("KGPTApplication", "DownloaderEngine pre-init error", t);
+            }
+        });
     }
 
     /**
@@ -193,28 +281,52 @@ public class KGPTApplication extends Application {
         }
     }
 
+    public static void ensureWinterDefaultV416(android.content.Context context) {
+        SharedPreferences uiPrefs = tn.eluea.kgpt.util.SafePrefs.get(context, PREF_NAME);
+        if (uiPrefs != null && !uiPrefs.contains("winter_mode")) {
+            uiPrefs.edit()
+                    .putBoolean("winter_mode", false)
+                    .apply();
+            if (SPManager.isReady()) {
+                SPManager.getInstance().getConfigClient().putBoolean("winter_mode", false);
+            }
+        }
+    }
+
+    public static void ensureTextActionsDefaultDisabled(android.content.Context context) {
+        try {
+            tn.eluea.kgpt.provider.ConfigClient shared = SPManager.isReady()
+                    ? SPManager.getInstance().getConfigClient()
+                    : null;
+            tn.eluea.kgpt.provider.ConfigClient client = shared != null
+                    ? shared
+                    : new tn.eluea.kgpt.provider.ConfigClient(context);
+            try {
+                if (!client.contains("text_actions_enabled")) {
+                    client.putBoolean("text_actions_enabled", false);
+                    syncProcessTextComponentState(context, false);
+                }
+            } finally {
+                if (shared == null) {
+                    client.destroy();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /**
      * Apply the saved theme preference globally.
      * This ensures all activities use the correct theme mode.
      */
     private void applyGlobalTheme() {
-        // Check if user is unlocked (device not locked)
-        // SharedPreferences are not available before unlock
-        UserManager userManager = (UserManager) getSystemService(USER_SERVICE);
-        if (userManager != null && !userManager.isUserUnlocked()) {
-            // Device is locked, use default light theme
+        SharedPreferences prefs = tn.eluea.kgpt.util.SafePrefs.get(this, PREF_NAME);
+        if (prefs == null) {
             AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
             return;
         }
-
-        SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
         boolean isDarkMode = prefs.getBoolean(PREF_THEME, false);
-
-        if (isDarkMode) {
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
-        } else {
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
-        }
+        applyTheme(isDarkMode);
     }
 
     /**

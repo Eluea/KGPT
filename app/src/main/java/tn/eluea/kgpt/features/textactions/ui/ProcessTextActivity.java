@@ -32,10 +32,26 @@ public class ProcessTextActivity extends Activity {
     private boolean isReadonly = false;
 
     @Override
+    protected void attachBaseContext(android.content.Context newBase) {
+        super.attachBaseContext(tn.eluea.kgpt.util.LocaleHelper.onAttach(newBase));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
+        overridePendingTransition(0, 0);
         super.onCreate(savedInstanceState);
+        if (getWindow() != null) {
+            getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        }
         Log.d(TAG, "onCreate called");
         handleIntent(getIntent());
+    }
+
+    @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(0, 0);
     }
 
     @Override
@@ -54,6 +70,15 @@ public class ProcessTextActivity extends Activity {
         Log.d(TAG, "Action: " + action);
 
         if (Intent.ACTION_PROCESS_TEXT.equals(action)) {
+            tn.eluea.kgpt.provider.ConfigClient configClient = new tn.eluea.kgpt.provider.ConfigClient(this);
+            boolean featureEnabled = configClient.getBoolean("text_actions_enabled", false);
+            configClient.destroy();
+            if (!featureEnabled) {
+                tn.eluea.kgpt.KGPTApplication.syncProcessTextComponentState(this, false);
+                finish();
+                return;
+            }
+
             CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT);
             isReadonly = intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false);
 
@@ -68,12 +93,14 @@ public class ProcessTextActivity extends Activity {
 
             // Launch TextActionsMenuActivity for result
             Intent menuIntent = new Intent(this, TextActionsMenuActivity.class);
+            menuIntent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
             menuIntent.putExtra(TextActionsMenuActivity.EXTRA_SELECTED_TEXT, selectedText);
             menuIntent.putExtra(TextActionsMenuActivity.EXTRA_READONLY, isReadonly);
             // Mark this as coming from PROCESS_TEXT so it returns result instead of
             // broadcast
             menuIntent.putExtra("from_process_text", true);
             startActivityForResult(menuIntent, REQUEST_TEXT_ACTION);
+            overridePendingTransition(0, 0);
         } else {
             finish();
         }

@@ -45,27 +45,90 @@ import tn.eluea.kgpt.updater.UpdateWorker;
 public class UpdateSettingsActivity extends AppCompatActivity {
 
     private MaterialSwitch switchUpdates;
-    private LinearLayout btnUpdateInterval, btnCheckUpdate, btnDownloadPath;
+    private LinearLayout autoUpdatesContainer, btnUpdateInterval, btnCheckUpdate, btnDownloadPath;
     private TextView tvUpdateInterval, tvLastCheck, tvCurrentVersion, tvDownloadPath;
-    private ImageView btnBack;
     private ImageView ivDockIcon;
+    private View cardVersionHero;
+    private tn.eluea.kgpt.ui.view.AmbientGlareView ambientGlareHero;
     private ObjectAnimator rotationAnimator;
 
     private ActivityResultLauncher<Uri> folderPickerLauncher;
 
     @Override
+    protected void attachBaseContext(Context newBase) {
+        super.attachBaseContext(tn.eluea.kgpt.util.LocaleHelper.onAttach(newBase));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Apply theme before super.onCreate
+        tn.eluea.kgpt.util.MaterialYouManager.getInstance(this).applyTheme(this);
         super.onCreate(savedInstanceState);
 
-        // Apply theme
-        tn.eluea.kgpt.util.MaterialYouManager.getInstance(this).applyTheme(this);
-
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         setContentView(R.layout.activity_update_settings);
+        tn.eluea.kgpt.ui.main.BottomSheetHelper.prepareEdgeToEdgeWindow(getWindow(), this);
 
         setupFolderPicker();
         initViews();
+        setupWindowInsets();
         loadSettings();
         setupListeners();
+        tn.eluea.kgpt.ui.view.WinterModeHelper.attach(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (ambientGlareHero != null) {
+            ambientGlareHero.onHostResume();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        if (ambientGlareHero != null) {
+            ambientGlareHero.onHostPause();
+        }
+        super.onPause();
+    }
+
+    private void setupWindowInsets() {
+        View coordinator = findViewById(R.id.coordinator);
+        View rootLayout = findViewById(R.id.root_layout);
+        if (coordinator == null || rootLayout == null) return;
+
+        final int baseLeft = rootLayout.getPaddingLeft();
+        final int baseTop = rootLayout.getPaddingTop();
+        final int baseRight = rootLayout.getPaddingRight();
+        final int baseBottom = rootLayout.getPaddingBottom();
+        final int baseDockBottomMargin = (btnCheckUpdate != null
+                && btnCheckUpdate.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams)
+                ? ((android.view.ViewGroup.MarginLayoutParams) btnCheckUpdate.getLayoutParams()).bottomMargin
+                : 0;
+        final int minClearance = Math.round(8f * getResources().getDisplayMetrics().density);
+
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(coordinator, (v, windowInsets) -> {
+            androidx.core.graphics.Insets bars = windowInsets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                            | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            rootLayout.setPadding(
+                    baseLeft + bars.left,
+                    baseTop + bars.top,
+                    baseRight + bars.right,
+                    baseBottom + bars.bottom);
+            if (btnCheckUpdate != null
+                    && btnCheckUpdate.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams) {
+                android.view.ViewGroup.MarginLayoutParams lp =
+                        (android.view.ViewGroup.MarginLayoutParams) btnCheckUpdate.getLayoutParams();
+                int targetBottom = Math.max(baseDockBottomMargin, bars.bottom + minClearance);
+                if (lp.bottomMargin != targetBottom) {
+                    lp.bottomMargin = targetBottom;
+                    btnCheckUpdate.setLayoutParams(lp);
+                }
+            }
+            return windowInsets;
+        });
     }
 
     private void setupFolderPicker() {
@@ -74,31 +137,72 @@ public class UpdateSettingsActivity extends AppCompatActivity {
                 uri -> {
                     if (uri != null) {
                         // Take persistent permission
-                        getContentResolver().takePersistableUriPermission(uri,
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                        try {
+                            getContentResolver().takePersistableUriPermission(uri,
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                        } catch (SecurityException ignored) {
+                        }
 
-                        // Convert to file path
+                        // Convert to file path when possible, otherwise persist SAF URI string
                         String path = getPathFromUri(uri);
-                        if (path != null && SPManager.isReady()) {
-                            SPManager.getInstance().setUpdateDownloadPath(path);
+                        String friendlyName = resolveFriendlyFolderName(uri, path);
+                        if (SPManager.isReady()) {
+                            SPManager.getInstance().setUpdateDownloadPath(path != null ? path : uri.toString());
                             updateDownloadPathDisplay();
                         }
+                        android.widget.Toast.makeText(
+                                this,
+                                getString(R.string.msg_saf_folder_selected_fmt, friendlyName),
+                                android.widget.Toast.LENGTH_SHORT).show();
                     }
                 });
+    }
+
+    private String resolveFriendlyFolderName(Uri uri, String resolvedPath) {
+        if (resolvedPath != null && !resolvedPath.isEmpty()) {
+            String externalStorage = Environment.getExternalStorageDirectory().getPath();
+            if (resolvedPath.startsWith(externalStorage)) {
+                return resolvedPath.replace(externalStorage, getString(R.string.path_internal_storage));
+            }
+            return resolvedPath;
+        }
+        DocumentFile doc = DocumentFile.fromTreeUri(this, uri);
+        if (doc != null && doc.getName() != null && !doc.getName().isEmpty()) {
+            return doc.getName();
+        }
+        String lastSeg = uri.getLastPathSegment();
+        return (lastSeg != null && !lastSeg.isEmpty()) ? lastSeg : uri.toString();
     }
 
     private String getPathFromUri(Uri uri) {
         DocumentFile documentFile = DocumentFile.fromTreeUri(this, uri);
         if (documentFile != null) {
-            // Try to get the actual path
             String docId = uri.getLastPathSegment();
-            if (docId != null && docId.contains(":")) {
-                String[] split = docId.split(":");
-                String type = split[0];
-                String relativePath = split.length > 1 ? split[1] : "";
+            if (docId != null) {
+                if (docId.startsWith("raw:")) {
+                    return docId.substring(4);
+                }
+                if ("downloads".equalsIgnoreCase(docId)) {
+                    return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getPath();
+                }
+                if (docId.contains(":")) {
+                    String[] split = docId.split(":", 2);
+                    String type = split[0];
+                    String relativePath = split.length > 1 ? split[1] : "";
 
-                if ("primary".equalsIgnoreCase(type)) {
-                    return Environment.getExternalStorageDirectory().getPath() + "/" + relativePath;
+                    if ("primary".equalsIgnoreCase(type)) {
+                        return relativePath.isEmpty()
+                                ? Environment.getExternalStorageDirectory().getPath()
+                                : Environment.getExternalStorageDirectory().getPath() + "/" + relativePath;
+                    } else if ("home".equalsIgnoreCase(type)) {
+                        String docsBase = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS).getPath();
+                        return relativePath.isEmpty() ? docsBase : docsBase + "/" + relativePath;
+                    } else {
+                        java.io.File volRoot = new java.io.File("/storage/" + type);
+                        if (volRoot.exists() && volRoot.isDirectory()) {
+                            return relativePath.isEmpty() ? volRoot.getPath() : volRoot.getPath() + "/" + relativePath;
+                        }
+                    }
                 }
             }
         }
@@ -106,7 +210,7 @@ public class UpdateSettingsActivity extends AppCompatActivity {
     }
 
     private void initViews() {
-        btnBack = findViewById(R.id.btn_back);
+        autoUpdatesContainer = findViewById(R.id.auto_updates_container);
         switchUpdates = findViewById(R.id.switch_updates);
         btnUpdateInterval = findViewById(R.id.btn_update_interval);
         btnDownloadPath = findViewById(R.id.btn_download_path);
@@ -117,6 +221,12 @@ public class UpdateSettingsActivity extends AppCompatActivity {
         tvUpdateInterval = findViewById(R.id.tv_update_interval);
         tvCurrentVersion = findViewById(R.id.tv_current_version);
         tvDownloadPath = findViewById(R.id.tv_download_path);
+        cardVersionHero = findViewById(R.id.card_version_hero);
+        ambientGlareHero = findViewById(R.id.ambient_glare_hero);
+        if (cardVersionHero != null && ambientGlareHero != null) {
+            applyMaterialYouHeroGlare();
+            cardVersionHero.setOnClickListener(v -> ambientGlareHero.triggerSweep());
+        }
 
         // Setup Dock UI
         if (btnCheckUpdate != null) {
@@ -159,6 +269,9 @@ public class UpdateSettingsActivity extends AppCompatActivity {
         String customPath = SPManager.getInstance().getUpdateDownloadPath();
         if (customPath == null || customPath.isEmpty()) {
             tvDownloadPath.setText(R.string.path_default_downloads_option);
+        } else if (customPath.startsWith("content://")) {
+            Uri savedUri = Uri.parse(customPath);
+            tvDownloadPath.setText(resolveFriendlyFolderName(savedUri, null));
         } else {
             // Show shortened path
             String displayPath = customPath;
@@ -171,8 +284,14 @@ public class UpdateSettingsActivity extends AppCompatActivity {
     }
 
     private void setupListeners() {
-        // Back button
-        btnBack.setOnClickListener(v -> finish());
+        // Auto-Updates full row toggle
+        if (autoUpdatesContainer != null) {
+            autoUpdatesContainer.setOnClickListener(v -> {
+                if (switchUpdates != null && switchUpdates.isEnabled()) {
+                    switchUpdates.toggle();
+                }
+            });
+        }
 
         // Updates toggle
         switchUpdates.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -432,6 +551,70 @@ public class UpdateSettingsActivity extends AppCompatActivity {
         }
         if (ivDockIcon != null) {
             ivDockIcon.setRotation(0f);
+        }
+    }
+
+    private void applyMaterialYouHeroGlare() {
+        if (ambientGlareHero == null) return;
+        tn.eluea.kgpt.ui.view.AmbientGlareView.GlassPalette p =
+                tn.eluea.kgpt.ui.view.AmbientGlareView.resolveGlassPalette(
+                        this, cardVersionHero != null ? cardVersionHero : ambientGlareHero);
+
+        boolean isRtl = getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        ambientGlareHero.setMotionStyle(
+                tn.eluea.kgpt.ui.view.AmbientGlareView.STYLE_LINEAR_SWEEP);
+        ambientGlareHero.configureShape(
+                30f, 68f, 3.0f, 2.25f, 1.15f,
+                1.65f, 0.08f, p.lightGlassMode ? 1.08f : 1.20f, 0.65f, 0.55f, 0.78f,
+                p.lightGlassMode ? 1.05f : 1.15f, p.lightGlassMode ? 0.06f : 0.055f, !isRtl);
+        ambientGlareHero.setPaletteColors(p.bg, p.cool, p.crest, p.front, p.lightGlassMode);
+        ambientGlareHero.setActive(true);
+
+        if (cardVersionHero instanceof com.google.android.material.card.MaterialCardView) {
+            com.google.android.material.card.MaterialCardView heroCard =
+                    (com.google.android.material.card.MaterialCardView) cardVersionHero;
+            heroCard.setCardBackgroundColor(p.bg);
+            heroCard.setStrokeColor(p.strokeColor);
+        }
+        View scrim = findViewById(R.id.view_hero_scrim);
+        if (scrim != null) {
+            scrim.setVisibility(p.scrimAlpha > 0.01f ? View.VISIBLE : View.GONE);
+            scrim.setAlpha(p.scrimAlpha);
+        }
+        ImageView logo = findViewById(R.id.iv_hero_logo);
+        if (logo != null) {
+            logo.setColorFilter(p.titleColor);
+        }
+        TextView tvTitle = findViewById(R.id.tv_hero_title);
+        if (tvTitle != null) {
+            tvTitle.setTextColor(p.titleColor);
+            if (p.lightGlassMode) {
+                tvTitle.setShadowLayer(0f, 0f, 0f, 0);
+            } else {
+                tvTitle.setShadowLayer(8f, 0f, 2f, 0x80000000);
+            }
+        }
+        TextView tvSub = findViewById(R.id.tv_hero_subtitle);
+        if (tvSub != null) {
+            tvSub.setTextColor(p.subtitleColor);
+            if (p.lightGlassMode) {
+                tvSub.setShadowLayer(0f, 0f, 0f, 0);
+            } else {
+                tvSub.setShadowLayer(4f, 0f, 1f, 0x66000000);
+            }
+        }
+        View pill = findViewById(R.id.pill_current_version);
+        if (pill != null) {
+            android.graphics.drawable.GradientDrawable pillBg = new android.graphics.drawable.GradientDrawable();
+            pillBg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+            pillBg.setCornerRadius(1000f);
+            pillBg.setColor(p.pillBg);
+            int strokePx = Math.max(1, Math.round(getResources().getDisplayMetrics().density));
+            pillBg.setStroke(strokePx, p.pillStroke);
+            pill.setBackground(pillBg);
+        }
+        if (tvCurrentVersion != null) {
+            tvCurrentVersion.setTextColor(p.titleColor);
         }
     }
 

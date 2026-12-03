@@ -2,5 +2,87 @@
 plugins {
     id 'com.android.application' version '8.11.1' apply false
     id 'com.android.library' version '8.11.1' apply false
+    id 'com.android.dynamic-feature' version '8.11.1' apply false
     id 'org.jetbrains.kotlin.android' version '2.1.10' apply false
+}
+
+import java.security.MessageDigest
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+
+abstract class GenerateSplitCompatAssetTask extends DefaultTask {
+    @Input
+    abstract Property<String> getToken()
+
+    @Input
+    abstract Property<String> getAssetFileName()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void generate() {
+        File outDir = outputDir.get().asFile
+        outDir.deleteDir()
+        outDir.mkdirs()
+        new File(outDir, assetFileName.get()).text = token.get()
+    }
+}
+
+def kgptCompatToken = providers.provider {
+    MessageDigest md = MessageDigest.getInstance("SHA-256")
+    def collectFile = { File f, String label ->
+        if (f != null && f.isFile()) {
+            md.update((label + ":" + f.length() + "\n").getBytes("UTF-8"))
+            md.update(f.bytes)
+        }
+    }
+    def hashTree = { File dir, String prefix ->
+        if (dir != null && dir.exists()) {
+            rootProject.fileTree(dir: dir).files.sort { it.absolutePath }.each { File f ->
+                String rel = dir.toPath().relativize(f.toPath()).toString().replace('\\', '/')
+                collectFile(f, prefix + rel)
+            }
+        }
+    }
+    hashTree(rootProject.file("app/src/main/res"), "res/")
+    hashTree(rootProject.file("app/src/main/java"), "java/")
+    hashTree(rootProject.file("app/src/main/kotlin"), "kotlin/")
+    collectFile(rootProject.file("app/src/main/AndroidManifest.xml"), "appManifest")
+    collectFile(rootProject.file("app/proguard-rules.pro"), "proguard")
+    collectFile(rootProject.file("app/build.gradle"), "appGradle")
+    collectFile(rootProject.file("downloader/src/main/AndroidManifest.xml"), "dlManifest")
+    collectFile(rootProject.file("downloader/build.gradle"), "dlGradle")
+    byte[] digest = md.digest()
+    String hex = digest.collect { String.format("%02x", it & 0xff) }.join("")
+    return hex.substring(0, 16)
+}
+
+subprojects { Project sub ->
+    sub.plugins.withId('com.android.application') {
+        sub.androidComponents.onVariants(sub.androidComponents.selector().all()) { variant ->
+            def genTask = sub.tasks.register(
+                    "generate${variant.name.capitalize()}SplitCompatAsset",
+                    GenerateSplitCompatAssetTask) {
+                token.set(kgptCompatToken)
+                assetFileName.set("kgpt_app_compat.txt")
+            }
+            variant.sources.assets?.addGeneratedSourceDirectory(genTask, { it.outputDir })
+        }
+    }
+    sub.plugins.withId('com.android.dynamic-feature') {
+        sub.androidComponents.onVariants(sub.androidComponents.selector().all()) { variant ->
+            def genTask = sub.tasks.register(
+                    "generate${variant.name.capitalize()}SplitCompatAsset",
+                    GenerateSplitCompatAssetTask) {
+                token.set(kgptCompatToken)
+                assetFileName.set("kgpt_split_compat.txt")
+            }
+            variant.sources.assets?.addGeneratedSourceDirectory(genTask, { it.outputDir })
+        }
+    }
 }

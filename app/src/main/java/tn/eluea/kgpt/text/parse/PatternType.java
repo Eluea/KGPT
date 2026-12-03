@@ -18,7 +18,10 @@ public enum PatternType {
     FormatCrossout(R.string.title_crossout, 1, "([^~]+)~$", true, "~", R.string.example_format_crossout),
     FormatUnderline(R.string.title_underline, 1, "([^_]+)_$", true, "_", R.string.example_format_underline),
     WebSearch(R.string.title_web_search, 1, "(.+)\\?\\?$", true, "??", R.string.example_ai_responds),
-    MediaDownloader(R.string.title_downloader_trigger, 1, "(.+)/down$", true, "/down", R.string.example_downloader_trigger);
+    MediaDownloader(R.string.title_downloader_trigger, 1, "(.+)/down$", true, "/down", R.string.example_downloader_trigger),
+    VisionFull(R.string.title_vision_full_trigger, 1, "(.+)/vfull$", true, "/vfull", R.string.example_vision_full),
+    VisionCrop(R.string.title_vision_crop_trigger, 1, "(.+)/vs$", true, "/vs", R.string.example_vision_crop),
+    VisionGallery(R.string.title_vision_gallery_trigger, 0, "/vg$", true, "/vg", R.string.example_vision_gallery);
 
     public final int titleResId;
     public final int groupCount;

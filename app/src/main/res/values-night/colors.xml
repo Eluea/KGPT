@@ -15,14 +15,24 @@
     <!-- Primary - Enforcing Google Blue for Dark Mode -->
     <color name="primary">#A8C7FA</color>
     <color name="primary_light">#A8C7FA</color>
+
+    <!-- Semantic Glow Badge Tokens for Dark Mode -->
+    <color name="error_glow_outer">#33FF5252</color>
+    <color name="error_glow_inner">#521315</color>
+    <color name="error_icon_tint">#FF6B6B</color>
+    <color name="primary_glow_outer">#288AB4F8</color>
+    <color name="primary_glow_inner">#1A355C</color>
+    <color name="success_glow_outer">#2E00E5B0</color>
+    <color name="success_glow_inner">#0E3D31</color>
+    <color name="success_icon_tint">#5CE6C1</color>
     
-    <!-- Backgrounds - Enforcing Dark Blue-Grey #1C2026 for Dark Mode -->
-    <color name="background_dark">#1C2026</color>
+    <!-- Backgrounds - Distinct Dark Mode Elevation Ladder -->
+    <color name="background_dark">#14171C</color>
     <color name="surface_dark">#1C2026</color>
-    <color name="card_dark">#2B2D31</color>
+    <color name="card_dark">#252A32</color>
     
     <!-- Container Background which is used by Dialogs -->
-    <color name="container_background_dark">#1C2026</color>
+    <color name="container_background_dark">#20252E</color>
     <color name="container_background">@color/container_background_dark</color>
 
     <!-- Switch Colors Override -->

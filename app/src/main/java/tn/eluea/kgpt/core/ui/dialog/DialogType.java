@@ -18,6 +18,8 @@ public enum DialogType {
     Settings("Settings", false),
     OtherSettings("Other Settings", true),
     AddCustomProvider("Add Custom Provider", false),
+    VisionGallery("AI Image Gallery", false),
+    VisionQuickSettings("Gboard Vision Settings", true),
     ;
 
     public final String title;

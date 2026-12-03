@@ -67,13 +67,21 @@ public class LSPosedHelper {
 
     private static void notifyBind() {
         for (Runnable r : sBindListeners) {
-            try { r.run(); } catch (Throwable ignored) {}
+            try {
+                r.run();
+            } catch (Throwable t) {
+                Log.w(TAG, "Bind listener threw error: " + t.getMessage());
+            }
         }
     }
 
     private static void notifyDeath() {
         for (Runnable r : sDeathListeners) {
-            try { r.run(); } catch (Throwable ignored) {}
+            try {
+                r.run();
+            } catch (Throwable t) {
+                Log.w(TAG, "Death listener threw error: " + t.getMessage());
+            }
         }
     }
 
@@ -87,26 +95,38 @@ public class LSPosedHelper {
         sScopeListeners.remove(listener);
     }
 
+    private static volatile boolean listenerRegistered = false;
+
     public static void init(Context context) {
+        if (listenerRegistered) {
+            return;
+        }
         try {
             XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {
                 @Override
                 public void onServiceBind(XposedService service) {
                     sService = service;
-                    isBound = true;
-                    retryAttempt = RETRY_DELAYS_MS.length; // stop retries
-                    Log.d(TAG, "LSPosed XposedService bound successfully, API: " + service.getApiVersion());
+                    isBound = (service != null);
+                    Log.d(TAG, "LSPosed XposedService bound successfully");
+                    try {
+                        if (service != null) {
+                            tn.eluea.kgpt.security.CallerSecurityValidator.persistCachedScope(context, service.getScope());
+                        }
+                    } catch (Throwable t) {
+                        Log.w(TAG, "persistCachedScope warning: " + t.getMessage());
+                    }
+                    notifyBind();
                 }
 
                 @Override
                 public void onServiceDied(XposedService service) {
                     sService = null;
                     isBound = false;
-                    retryAttempt = 0; // re-arm retries for the next daemon
                     Log.d(TAG, "LSPosed XposedService died");
+                    notifyDeath();
                 }
             });
-            scheduleRetry(context);
+            listenerRegistered = true;
         } catch (Throwable t) {
             Log.w(TAG, "Failed to register XposedService listener: " + t.getMessage());
             scheduleRetry(context);
@@ -114,31 +134,11 @@ public class LSPosedHelper {
     }
 
     private static void scheduleRetry(Context context) {
-        if (isBound || retryAttempt >= RETRY_DELAYS_MS.length) return;
+        if (listenerRegistered || isBound || retryAttempt >= RETRY_DELAYS_MS.length) return;
         long delay = RETRY_DELAYS_MS[retryAttempt++];
         sHandler.postDelayed(() -> {
-            if (isBound) return;
-            Log.d(TAG, "Retrying XposedService registration, attempt " + retryAttempt);
-            try {
-                XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {
-                    @Override
-                    public void onServiceBind(XposedService service) {
-                        sService = service;
-                        isBound = true;
-                        Log.d(TAG, "LSPosed XposedService bound on retry, API: " + service.getApiVersion());
-                        notifyBind();
-                    }
-
-                    @Override
-                    public void onServiceDied(XposedService service) {
-                        sService = null;
-                        isBound = false;
-                        notifyDeath();
-                    }
-                });
-            } catch (Throwable t) {
-                Log.w(TAG, "Retry register failed: " + t.getMessage());
-            }
+            if (listenerRegistered || isBound) return;
+            init(context);
         }, delay);
     }
 
@@ -147,7 +147,15 @@ public class LSPosedHelper {
     }
 
     public static boolean isLSPosedActive() {
-        return isBound && sService != null && sService.getApiVersion() > 0;
+        if (!isBound || sService == null) {
+            return false;
+        }
+        try {
+            return sService.getApiVersion() > 0;
+        } catch (Throwable ignored) {
+            // Binder was delivered by LSPosed daemon even if minor AIDL revision differs
+            return true;
+        }
     }
 
     /**

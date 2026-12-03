@@ -20,6 +20,8 @@ import tn.eluea.kgpt.core.ui.dialog.box.OtherSettingsDialogBox;
 import tn.eluea.kgpt.core.ui.dialog.box.PatternEditDialogBox;
 import tn.eluea.kgpt.core.ui.dialog.box.PatternListDialogBox;
 import tn.eluea.kgpt.core.ui.dialog.box.SettingsDialogBox;
+import tn.eluea.kgpt.core.ui.dialog.box.VisionGalleryDialogBox;
+import tn.eluea.kgpt.core.ui.dialog.box.VisionQuickSettingsDialogBox;
 import tn.eluea.kgpt.core.ui.dialog.box.WebSearchDialogBox;
 
 public class DialogBoxManager {
@@ -96,6 +98,12 @@ public class DialogBoxManager {
                 break;
             case OtherSettings:
                 box = new OtherSettingsDialogBox(this, mParent, mInputBundle, mConfig);
+                break;
+            case VisionGallery:
+                box = new VisionGalleryDialogBox(this, mParent, mInputBundle, mConfig);
+                break;
+            case VisionQuickSettings:
+                box = new VisionQuickSettingsDialogBox(this, mParent, mInputBundle, mConfig);
                 break;
             case Settings:
             default:

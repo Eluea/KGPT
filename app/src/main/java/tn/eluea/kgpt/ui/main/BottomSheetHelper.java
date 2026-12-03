@@ -28,13 +28,17 @@ import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
+import androidx.annotation.NonNull;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
@@ -49,6 +53,7 @@ import tn.eluea.kgpt.R;
 public class BottomSheetHelper {
 
     private static final String PREF_NAME = "keyboard_gpt_ui";
+    private static final String PREF_THEME = "theme_mode";
     private static final String PREF_AMOLED = "amoled_mode";
 
     /**
@@ -87,34 +92,139 @@ public class BottomSheetHelper {
 
         int primaryColor = com.google.android.material.color.MaterialColors.getColor(context,
                 androidx.appcompat.R.attr.colorPrimary, Color.WHITE);
-        int errorColor = com.google.android.material.color.MaterialColors.getColor(context,
-                androidx.appcompat.R.attr.colorError, Color.RED);
+        int primaryContainer = com.google.android.material.color.MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorPrimaryContainer, primaryColor);
+        int onPrimaryContainer = com.google.android.material.color.MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOnPrimaryContainer, primaryColor);
+        onPrimaryContainer = ensureContrastingColor(onPrimaryContainer, primaryContainer);
 
-        tintLottieRecursive(root, primaryColor, errorColor);
+        int tertiaryColor = com.google.android.material.color.MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorTertiary, primaryColor);
+        int tertiaryContainer = com.google.android.material.color.MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorTertiaryContainer, primaryContainer);
+        int onTertiaryContainer = com.google.android.material.color.MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOnTertiaryContainer, onPrimaryContainer);
+        onTertiaryContainer = ensureContrastingColor(onTertiaryContainer, tertiaryContainer);
+
+        int errorOuter = androidx.core.content.ContextCompat.getColor(context, R.color.error_icon_tint);
+        int errorInner = androidx.core.content.ContextCompat.getColor(context, R.color.error_glow_inner);
+        int errorIconTint = ensureContrastingColor(errorOuter, errorInner);
+
+        styleGlowBadgesAndLotties(root, context,
+                primaryColor, primaryContainer, onPrimaryContainer,
+                tertiaryColor, tertiaryContainer, onTertiaryContainer,
+                errorOuter, errorInner, errorIconTint);
     }
 
-    private static void tintLottieRecursive(View view, int primaryColor, int errorColor) {
-        if (view instanceof com.airbnb.lottie.LottieAnimationView) {
-            com.airbnb.lottie.LottieAnimationView lottieView = (com.airbnb.lottie.LottieAnimationView) view;
-            
-            // Skip success lottie which manages its own contrasting colors
-            if (lottieView.getId() == R.id.lottie_success || "no_auto_tint".equals(lottieView.getTag())) {
-                return;
+    private static void styleGlowBadgesAndLotties(View view, Context context,
+                                                  int primaryColor, int primaryContainer, int onPrimaryContainer,
+                                                  int tertiaryColor, int tertiaryContainer, int onTertiaryContainer,
+                                                  int errorAccent, int errorInner, int errorIconTint) {
+        if (view instanceof ViewGroup) {
+            Object tag = view.getTag();
+            if ("glow_error".equals(tag)) {
+                styleGlowBadge(context, view, errorAccent, errorInner, errorIconTint);
+            } else if ("glow_success".equals(tag)) {
+                styleGlowBadge(context, view, tertiaryColor, tertiaryContainer, onTertiaryContainer);
+            } else if ("glow_primary".equals(tag)) {
+                styleGlowBadge(context, view, primaryColor, primaryContainer, onPrimaryContainer);
             }
-
-            // Check if this Lottie is inside an error/delete container
-            boolean isError = isUnderErrorContainer(lottieView);
-            int tintColor = isError ? errorColor : primaryColor;
-            tn.eluea.kgpt.util.LottieHelper.tint(lottieView, tintColor);
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                styleGlowBadgesAndLotties(group.getChildAt(i), context,
+                        primaryColor, primaryContainer, onPrimaryContainer,
+                        tertiaryColor, tertiaryContainer, onTertiaryContainer,
+                        errorAccent, errorInner, errorIconTint);
+            }
             return;
         }
 
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
+        if (view instanceof com.airbnb.lottie.LottieAnimationView) {
+            com.airbnb.lottie.LottieAnimationView lottieView = (com.airbnb.lottie.LottieAnimationView) view;
+            if (lottieView.getId() == R.id.lottie_success || "no_auto_tint".equals(lottieView.getTag())) {
+                return;
+            }
+            String parentGlow = findAncestorGlowTag(lottieView);
+            int tintColor;
+            if ("glow_error".equals(parentGlow) || isUnderErrorContainer(lottieView)) {
+                tintColor = errorIconTint;
+            } else if ("glow_success".equals(parentGlow)) {
+                tintColor = onTertiaryContainer;
+            } else if ("glow_primary".equals(parentGlow)) {
+                tintColor = onPrimaryContainer;
+            } else {
+                tintColor = primaryColor;
+            }
+            tn.eluea.kgpt.util.LottieHelper.tint(lottieView, tintColor);
+        }
+    }
+
+    /**
+     * Styles a 2-layer radial glow icon container without letting a flat backgroundTint
+     * crush its translucent outer halo, and tints any child badge icons/Lotties for crisp contrast.
+     */
+    public static void styleGlowBadge(@NonNull Context context, @NonNull View badgeContainer,
+                                      int haloAccentColor, int innerCircleColor, int iconColor) {
+        boolean dark = isDarkMode(context);
+        int haloAlpha = dark ? 0x38 : 0x26;
+        int outerColor = androidx.core.graphics.ColorUtils.setAlphaComponent(haloAccentColor, haloAlpha);
+        int resolvedIconColor = ensureContrastingColor(iconColor, innerCircleColor);
+
+        android.graphics.drawable.GradientDrawable outerOval = new android.graphics.drawable.GradientDrawable();
+        outerOval.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        outerOval.setColor(outerColor);
+
+        android.graphics.drawable.GradientDrawable innerOval = new android.graphics.drawable.GradientDrawable();
+        innerOval.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        innerOval.setColor(innerCircleColor);
+
+        android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{outerOval, innerOval});
+        int insetPx = Math.round(10f * context.getResources().getDisplayMetrics().density);
+        layers.setLayerInset(1, insetPx, insetPx, insetPx, insetPx);
+
+        badgeContainer.setBackgroundTintList(null);
+        badgeContainer.setBackground(layers);
+
+        if (badgeContainer instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) badgeContainer;
             for (int i = 0; i < group.getChildCount(); i++) {
-                tintLottieRecursive(group.getChildAt(i), primaryColor, errorColor);
+                View child = group.getChildAt(i);
+                if (child instanceof com.airbnb.lottie.LottieAnimationView) {
+                    if (child.getId() != R.id.lottie_success && !"no_auto_tint".equals(child.getTag())) {
+                        tn.eluea.kgpt.util.LottieHelper.tint(
+                                (com.airbnb.lottie.LottieAnimationView) child, resolvedIconColor);
+                    }
+                } else if (child instanceof android.widget.ImageView && !"no_auto_tint".equals(child.getTag())) {
+                    ((android.widget.ImageView) child).setImageTintList(
+                            android.content.res.ColorStateList.valueOf(resolvedIconColor));
+                }
             }
         }
+    }
+
+    public static int ensureContrastingColor(int foreground, int background) {
+        if (background == 0) return foreground;
+        double contrast = androidx.core.graphics.ColorUtils.calculateContrast(
+                foreground | 0xFF000000, background | 0xFF000000);
+        if (contrast >= 4.2) {
+            return foreground;
+        }
+        double whiteContrast = androidx.core.graphics.ColorUtils.calculateContrast(Color.WHITE, background | 0xFF000000);
+        double darkContrast = androidx.core.graphics.ColorUtils.calculateContrast(0xFF111827, background | 0xFF000000);
+        return whiteContrast >= darkContrast ? Color.WHITE : 0xFF111827;
+    }
+
+    private static String findAncestorGlowTag(View view) {
+        android.view.ViewParent parent = view.getParent();
+        while (parent instanceof View) {
+            Object tag = ((View) parent).getTag();
+            if ("glow_error".equals(tag) || "glow_primary".equals(tag) || "glow_success".equals(tag)) {
+                return (String) tag;
+            }
+            parent = parent.getParent();
+        }
+        return null;
     }
 
     private static boolean isUnderErrorContainer(View view) {
@@ -122,10 +232,7 @@ public class BottomSheetHelper {
         while (parent instanceof View) {
             View parentView = (View) parent;
             int id = parentView.getId();
-            if (id == R.id.btn_delete) {
-                return true;
-            }
-            if (parentView.getBackground() != null && parentView.getBackground().toString().contains("error")) {
+            if (id == R.id.btn_delete || "glow_error".equals(parentView.getTag())) {
                 return true;
             }
             parent = parent.getParent();
@@ -168,30 +275,8 @@ public class BottomSheetHelper {
 
         Context context = sheetView.getContext();
 
-        // Make window edge-to-edge
-        WindowCompat.setDecorFitsSystemWindows(window, false);
-
-        // Set navigation bar transparent
-        window.setNavigationBarColor(Color.TRANSPARENT);
-
-        // Set dialog background to transparent
-        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.setNavigationBarContrastEnforced(false);
-        }
-
-        // Set light/dark navigation bar icons based on theme
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            View decorView = window.getDecorView();
-            int flags = decorView.getSystemUiVisibility();
-            if (!isDarkMode(context)) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            } else {
-                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            }
-            decorView.setSystemUiVisibility(flags);
-        }
+        // Configure true full-screen edge-to-edge system bars & cutout
+        prepareEdgeToEdgeWindow(window, context);
 
         int margin = (int) (16 * context.getResources().getDisplayMetrics().density);
         int navBarHeight = getNavigationBarHeight(context);
@@ -248,27 +333,8 @@ public class BottomSheetHelper {
 
         Context context = sheetView.getContext();
 
-        // Make window edge-to-edge
-        WindowCompat.setDecorFitsSystemWindows(window, false);
-
-        // Set navigation bar transparent so our content shows through
-        window.setNavigationBarColor(Color.TRANSPARENT);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.setNavigationBarContrastEnforced(false);
-        }
-
-        // Set light/dark navigation bar icons based on theme
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            View decorView = window.getDecorView();
-            int flags = decorView.getSystemUiVisibility();
-            if (!isDarkMode(context)) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            } else {
-                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            }
-            decorView.setSystemUiVisibility(flags);
-        }
+        // Configure true full-screen edge-to-edge system bars & cutout
+        prepareEdgeToEdgeWindow(window, context);
 
         // Apply blur
         applyBlur(dialog);
@@ -339,18 +405,92 @@ public class BottomSheetHelper {
     }
 
     /**
-     * Check if AMOLED mode is enabled from preferences
+     * Check if AMOLED mode is enabled from preferences (requires Dark Mode enabled)
      */
     public static boolean isAmoledMode(Context context) {
-        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        return prefs.getBoolean(PREF_AMOLED, false);
+        return tn.eluea.kgpt.util.SafePrefs.getBoolean(context, PREF_NAME, PREF_THEME, false)
+                && tn.eluea.kgpt.util.SafePrefs.getBoolean(context, PREF_NAME, PREF_AMOLED, false);
+    }
+
+    /**
+     * Configure any Activity or Dialog window for seamless edge-to-edge rendering behind status
+     * bars, navigation gesture bars, and display cutouts without system contrast scrims or inset
+     * frame clipping.
+     */
+    public static void prepareEdgeToEdgeWindow(Window window, Context context) {
+        if (window == null || context == null) return;
+
+        applyEdgeToEdgeAttributes(window, context);
+
+        View decorView = window.peekDecorView();
+        if (decorView != null) {
+            updateSystemBarAppearance(window, decorView, context);
+            decorView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(@NonNull View v) {
+                    v.removeOnAttachStateChangeListener(this);
+                    applyEdgeToEdgeAttributes(window, context);
+                    updateSystemBarAppearance(window, v, context);
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(@NonNull View v) {
+                }
+            });
+        }
+    }
+
+    private static void applyEdgeToEdgeAttributes(Window window, Context context) {
+        WindowCompat.setDecorFitsSystemWindows(window, false);
+        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
+
+        WindowManager.LayoutParams params = window.getAttributes();
+        boolean changed = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            int desiredCutout = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            if (params.layoutInDisplayCutoutMode != desiredCutout) {
+                params.layoutInDisplayCutoutMode = desiredCutout;
+                changed = true;
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            int cleared = params.getFitInsetsTypes()
+                    & ~WindowInsets.Type.systemBars()
+                    & ~WindowInsets.Type.displayCutout();
+            if (params.getFitInsetsTypes() != cleared) {
+                params.setFitInsetsTypes(cleared);
+                changed = true;
+            }
+        }
+        if (changed) {
+            window.setAttributes(params);
+        }
+    }
+
+    private static void updateSystemBarAppearance(Window window, View decorView, Context context) {
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decorView);
+        if (controller != null) {
+            boolean lightBars = !isDarkMode(context);
+            controller.setAppearanceLightStatusBars(lightBars);
+            controller.setAppearanceLightNavigationBars(lightBars);
+        }
     }
 
     /**
      * Apply blur effect to any window based on user preferences.
      */
     public static void applyBlurToWindow(Window window, Context context) {
-        applyBlurToWindow(window, context, true);
+        applyBlurToWindow(window, context, true, true);
     }
 
     /**
@@ -363,19 +503,31 @@ public class BottomSheetHelper {
      *                        white content on many devices.
      */
     public static void applyBlurToWindow(Window window, Context context, boolean allowBlurBehind) {
+        applyBlurToWindow(window, context, allowBlurBehind, true);
+    }
+
+    /**
+     * Apply blur effect and edge-to-edge configuration to any window.
+     *
+     * @param allowBlurBehind false to skip FLAG_BLUR_BEHIND (e.g. WebView dialogs)
+     * @param allowDimBehind  false when a full-screen custom view draws the dim backdrop
+     */
+    public static void applyBlurToWindow(Window window, Context context, boolean allowBlurBehind, boolean allowDimBehind) {
         if (window == null || context == null) return;
 
-        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        boolean isBlurEnabled = prefs.getBoolean("blur_enabled", true) && allowBlurBehind;
-        int blurIntensity = prefs.getInt("blur_intensity", 25);
-        boolean materialYouBlur = prefs.getBoolean("material_you_blur", false);
-        int blurTintColor = prefs.getInt("blur_tint_color", Color.TRANSPARENT);
+        prepareEdgeToEdgeWindow(window, context);
 
-        android.view.WindowManager.LayoutParams params = window.getAttributes();
+        SharedPreferences prefs = tn.eluea.kgpt.util.SafePrefs.get(context, PREF_NAME);
+        boolean isBlurEnabled = (prefs == null || prefs.getBoolean("blur_enabled", true)) && allowBlurBehind;
+        int blurIntensity = prefs != null ? prefs.getInt("blur_intensity", 25) : 25;
+        boolean materialYouBlur = prefs != null && prefs.getBoolean("material_you_blur", false);
+        int blurTintColor = prefs != null ? prefs.getInt("blur_tint_color", Color.TRANSPARENT) : Color.TRANSPARENT;
+
+        WindowManager.LayoutParams params = window.getAttributes();
 
         if (!allowBlurBehind && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             params.setBlurBehindRadius(0);
-            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+            window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
         }
 
         if (isBlurEnabled && blurIntensity > 0) {
@@ -384,7 +536,7 @@ public class BottomSheetHelper {
                 int maxBlur = 80;
                 int blurRadius = Math.max((blurIntensity * maxBlur) / 100, 15);
                 params.setBlurBehindRadius(blurRadius);
-                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
             }
 
             if (materialYouBlur) {
@@ -393,34 +545,54 @@ public class BottomSheetHelper {
                 int alpha = isDarkMode(context) ? 90 : 70;
                 int tinted = Color.argb(alpha, Color.red(surfaceColor), Color.green(surfaceColor), Color.blue(surfaceColor));
                 window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(tinted));
-                params.dimAmount = 0.15f;
+                params.dimAmount = allowDimBehind ? 0.15f : 0f;
             } else if (blurTintColor != Color.TRANSPARENT) {
                 int alpha = Math.max(Color.alpha(blurTintColor), 100);
                 int tinted = Color.argb(alpha, Color.red(blurTintColor), Color.green(blurTintColor), Color.blue(blurTintColor));
                 window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(tinted));
-                params.dimAmount = 0.15f;
+                params.dimAmount = allowDimBehind ? 0.15f : 0f;
             } else {
-                params.dimAmount = 0.35f;
+                params.dimAmount = allowDimBehind ? 0.35f : 0f;
                 window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
             }
         } else {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 params.setBlurBehindRadius(0);
-                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
             }
-            params.dimAmount = 0.5f;
+            params.dimAmount = allowDimBehind ? 0.5f : 0f;
             window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        }
+
+        if (allowDimBehind) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
 
         window.setAttributes(params);
     }
 
     /**
-     * Apply blur effect to dialog based on preferences
+     * Apply blur effect and edge-to-edge attributes to a dialog before showing it,
+     * and wire smooth 3D perspective + blur modal transitions.
      */
     public static void applyBlur(android.app.Dialog dialog) {
-        if (dialog != null) {
-            applyBlurToWindow(dialog.getWindow(), dialog.getContext());
+        if (dialog == null) return;
+        Window window = dialog.getWindow();
+        if (window != null && window.peekDecorView() == null && !(dialog instanceof FloatingBottomSheet)) {
+            // Ensure PhoneWindow.generateLayout() runs first so dialog creation does not overwrite our edge-to-edge flags
+            dialog.create();
         }
+        applyBlurToWindow(dialog.getWindow(), dialog.getContext(), true, true);
+        tn.eluea.kgpt.util.DialogMotionHelper.attach(dialog);
+    }
+
+    /**
+     * Dismisses a popup {@link android.app.Dialog} cleanly using its 3D blur exit animation
+     * when attached, falling back safely to immediate dismissal otherwise.
+     */
+    public static void dismissDialog(android.app.Dialog dialog) {
+        tn.eluea.kgpt.util.DialogMotionHelper.dismiss(dialog);
     }
 }

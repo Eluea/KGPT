@@ -128,7 +128,9 @@ public class TextSelectionHook {
             // random "first time works, then never" behavior).
             try {
                 mode.invalidate();
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                log("ActionMode.invalidate warning: " + t.getMessage());
+            }
 
             log("Added KGPT menu items");
         } catch (Throwable t) {
@@ -265,10 +267,7 @@ public class TextSelectionHook {
     }
 
     private static boolean isEnabled() {
-        // Default TRUE to match the in-app default; a false default made the
-        // injected menu items appear only when the prefs key happened to be
-        // readable/seeded — the "works once, then never" report.
-        return XposedConfigReader.getBoolean(PREF_TEXT_ACTIONS_ENABLED, true);
+        return XposedConfigReader.getBoolean(PREF_TEXT_ACTIONS_ENABLED, false);
     }
 
     private static void log(String message) {

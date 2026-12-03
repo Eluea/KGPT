@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 
 <!--
   ~ Copyright (c) 2025 Amr Aldeeb @Eluea
@@ -80,17 +80,19 @@
 
             <FrameLayout
                 android:id="@+id/btn_info"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:padding="12dp"
                 android:layout_alignParentEnd="true"
                 android:layout_centerVertical="true"
                 android:background="@drawable/bg_info_button"
                 android:clickable="true"
-                android:focusable="true">
+                android:focusable="true"
+                android:contentDescription="@string/cd_info">
 
                 <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_info_circle_filled"
                     app:tint="?attr/colorPrimary" />
@@ -104,7 +106,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
             app:cardBackgroundColor="@android:color/transparent"
-            app:cardCornerRadius="16dp"
+            app:cardCornerRadius="@dimen/radius_card_section"
             app:cardElevation="0dp"
             app:strokeWidth="0dp">
 
@@ -169,7 +171,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainer"
-            app:cardCornerRadius="16dp"
+            app:cardCornerRadius="@dimen/radius_card_section"
             app:cardElevation="0dp">
 
             <LinearLayout
@@ -325,24 +327,29 @@
             <FrameLayout
                 android:id="@+id/cat_peek_container"
                 android:layout_width="48dp"
-                android:layout_height="24dp"
+                android:layout_height="36dp"
+                android:minWidth="48dp"
+                android:minHeight="36dp"
                 android:layout_gravity="top|end"
                 android:layout_marginEnd="24dp"
                 android:clickable="true"
                 android:focusable="true"
+                android:contentDescription="@string/cd_cat_easter_egg"
                 android:visibility="gone">
 
                 <!-- Cat body layer (colorPrimary) -->
                 <ImageView
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_width="48dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="top"
                     android:src="@drawable/ic_cat_peek_body"
                     app:tint="?attr/colorPrimary" />
 
                 <!-- Cat eyes layer (colorSurface - background color) -->
                 <ImageView
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_width="48dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="top"
                     android:src="@drawable/ic_cat_peek_eyes"
                     app:tint="?attr/colorSurface" />
             </FrameLayout>
@@ -355,7 +362,7 @@
                 android:clickable="true"
                 android:focusable="true"
                 app:cardBackgroundColor="?attr/colorSurfaceContainer"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="@dimen/radius_card_section"
                 app:cardElevation="0dp">
 
                     <LinearLayout

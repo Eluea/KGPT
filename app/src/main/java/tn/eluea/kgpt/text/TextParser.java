@@ -29,6 +29,8 @@ import tn.eluea.kgpt.text.parse.ParseDirective;
 import tn.eluea.kgpt.text.parse.result.ParseResult;
 import tn.eluea.kgpt.text.parse.result.AppTriggerParseResult;
 import tn.eluea.kgpt.text.parse.result.TextActionParseResult;
+import tn.eluea.kgpt.text.parse.result.VisionParseResult;
+import tn.eluea.kgpt.features.vision.VisionConfig;
 import tn.eluea.kgpt.features.textactions.TextActionCommands;
 import tn.eluea.kgpt.ui.UiInteractor;
 import tn.eluea.kgpt.ui.lab.apptrigger.AppTrigger;
@@ -42,20 +44,53 @@ public class TextParser implements ConfigChangeListener {
     private boolean textActionsEnabled = false;
     private AppTriggerManager appTriggerManager = null;
     private java.util.Set<String> availableCommands = new java.util.HashSet<>();
+    private android.content.Context mContext = null;
+    private String visionFullSymbol = "/vfull";
+    private boolean visionFullEnabled = false;
+    private String visionCropSymbol = "/vs";
+    private boolean visionCropEnabled = false;
+
+    public void setContext(android.content.Context context) {
+        this.mContext = context != null ? context.getApplicationContext() : null;
+    }
 
     public TextParser() {
         UiInteractor.getInstance().registerConfigChangeListener(this);
         List<ParsePattern> parsePatterns = SPManager.getInstance().getParsePatterns();
         updatePatterns(parsePatterns);
         loadAvailableCommands();
+        this.textActionsEnabled = tn.eluea.kgpt.provider.XposedConfigReader.getBoolean("text_actions_enabled", false);
+    }
+
+    /** Test-friendly constructor that avoids SPManager/UiInteractor singleton wiring on pure JVM. */
+    public TextParser(List<ParsePattern> initialPatterns) {
+        updatePatterns(initialPatterns != null ? initialPatterns : new ArrayList<>());
     }
 
     private void loadAvailableCommands() {
-        availableCommands.clear();
-        availableCommands.addAll(tn.eluea.kgpt.instruction.command.CommandManager.getStaticCommandPrefixes());
-        List<GenerativeAICommand> commands = SPManager.getInstance().getGenerativeAICommands();
-        for (GenerativeAICommand cmd : commands) {
-            availableCommands.add(cmd.getCommandPrefix());
+        updateAvailableCommands(SPManager.getInstance().getGenerativeAICommands());
+    }
+
+    private void updateAvailableCommands(List<GenerativeAICommand> commands) {
+        java.util.Set<String> nextCommands = new java.util.HashSet<>();
+        nextCommands.addAll(tn.eluea.kgpt.instruction.command.CommandManager.getStaticCommandPrefixes());
+        if (commands != null) {
+            for (GenerativeAICommand cmd : commands) {
+                if (cmd == null) continue;
+                String normalized = tn.eluea.kgpt.instruction.command.CommandManager.normalizePrefix(cmd.getCommandPrefix());
+                if (!normalized.isEmpty()) {
+                    nextCommands.add(normalized);
+                }
+            }
+        }
+        availableCommands = nextCommands;
+    }
+
+    public void reloadCommands() {
+        try {
+            loadAvailableCommands();
+        } catch (Exception e) {
+            tn.eluea.kgpt.util.Logger.log(e);
         }
     }
 
@@ -90,6 +125,8 @@ public class TextParser implements ConfigChangeListener {
     private void updatePatterns(List<ParsePattern> parsePatterns) {
         directives.clear();
         aiTriggerEnabled = false;
+        visionFullEnabled = false;
+        visionCropEnabled = false;
 
         for (ParsePattern parsePattern : parsePatterns) {
             // Only add enabled patterns
@@ -105,8 +142,36 @@ public class TextParser implements ConfigChangeListener {
                     currentTriggerSymbol = symbol;
                 }
                 aiTriggerEnabled = parsePattern.isEnabled();
+            } else if (parsePattern.getType() == PatternType.VisionFull) {
+                String symbol = PatternType.regexToSymbol(parsePattern.getPattern().pattern());
+                if (symbol != null && !symbol.isEmpty()) {
+                    visionFullSymbol = symbol;
+                }
+                visionFullEnabled = parsePattern.isEnabled();
+            } else if (parsePattern.getType() == PatternType.VisionCrop) {
+                String symbol = PatternType.regexToSymbol(parsePattern.getPattern().pattern());
+                if (symbol != null && !symbol.isEmpty()) {
+                    visionCropSymbol = symbol;
+                }
+                visionCropEnabled = parsePattern.isEnabled();
             }
         }
+    }
+
+    private boolean isVisionAllowed() {
+        return mContext == null || VisionConfig.isFeatureReadyForTrigger(mContext);
+    }
+
+    private VisionParseResult matchBareVisionSuffix(String textBeforeCursor, PatternType type, String symbol) {
+        if (symbol == null || symbol.isEmpty() || textBeforeCursor == null) {
+            return null;
+        }
+        if (textBeforeCursor.equals(symbol) || textBeforeCursor.endsWith("\n" + symbol)) {
+            int end = textBeforeCursor.length();
+            int start = end - symbol.length();
+            return new VisionParseResult(java.util.Arrays.asList(symbol, ""), start, end, type, "");
+        }
+        return null;
     }
 
     /**
@@ -117,6 +182,7 @@ public class TextParser implements ConfigChangeListener {
     public void reloadPatterns() {
         try {
             updatePatterns(SPManager.getInstance().getParsePatterns());
+            this.textActionsEnabled = tn.eluea.kgpt.provider.XposedConfigReader.getBoolean("text_actions_enabled", false);
         } catch (Exception e) {
             tn.eluea.kgpt.util.Logger.log(e);
         }
@@ -137,7 +203,17 @@ public class TextParser implements ConfigChangeListener {
             return appTriggerResult;
         }
 
-        // Check for text action commands (e.g., "text $rephrase")
+        // Check user/built-in AI commands & /ask shield BEFORE hardcoded text action aliases
+        // so user-customized commands (e.g. tr, fix, short, formal, casual, custom) always win!
+        if (aiTriggerEnabled) {
+            InlineCommandParseResult inlineCommandResult = InlineCommandParseResultFactory.parse(
+                    textBeforeCursor, currentTriggerSymbol, availableCommands);
+            if (inlineCommandResult != null) {
+                return inlineCommandResult;
+            }
+        }
+
+        // Check for text action commands (e.g., "text /rephrase$" or "text $rephrase ")
         TextActionParseResult textActionResult = checkTextAction(textBeforeCursor);
         if (textActionResult != null) {
             return textActionResult;
@@ -145,14 +221,6 @@ public class TextParser implements ConfigChangeListener {
 
         // Only check inline ask if AI trigger is enabled
         if (aiTriggerEnabled) {
-            // Check for inline commands first (any /command with preserved text)
-            // These handle their own text preservation
-            InlineCommandParseResult inlineCommandResult = InlineCommandParseResultFactory.parse(
-                    textBeforeCursor, currentTriggerSymbol, availableCommands);
-            if (inlineCommandResult != null) {
-                return inlineCommandResult;
-            }
-
             // Check for /ask usage as a shield for ANY directive
             // This fixes the issue where valid triggers (like @ for bold) would apply to
             // the entire text
@@ -214,7 +282,27 @@ public class TextParser implements ConfigChangeListener {
         for (ParseDirective directive : directives) {
             ParseResult parseResult = directive.parse(textBeforeCursor);
             if (parseResult != null) {
+                if (parseResult instanceof VisionParseResult && !isVisionAllowed()) {
+                    continue;
+                }
                 return parseResult;
+            }
+        }
+
+        if (isVisionAllowed()) {
+            if (visionFullEnabled) {
+                VisionParseResult bareFull = matchBareVisionSuffix(
+                        textBeforeCursor, PatternType.VisionFull, visionFullSymbol);
+                if (bareFull != null) {
+                    return bareFull;
+                }
+            }
+            if (visionCropEnabled) {
+                VisionParseResult bareCrop = matchBareVisionSuffix(
+                        textBeforeCursor, PatternType.VisionCrop, visionCropSymbol);
+                if (bareCrop != null) {
+                    return bareCrop;
+                }
             }
         }
 
@@ -299,12 +387,12 @@ public class TextParser implements ConfigChangeListener {
      * Check if the text ends with a text action command
      */
     private TextActionParseResult checkTextAction(String text) {
-        if (text == null || text.isEmpty()) {
+        if (!textActionsEnabled || text == null || text.isEmpty()) {
             return null;
         }
 
-        // Parse the text for action commands
-        TextActionCommands.ParseResult result = TextActionCommands.parse(text);
+        // Parse the text for action commands (supports both $action and /action<triggerSymbol>)
+        TextActionCommands.ParseResult result = TextActionCommands.parse(text, currentTriggerSymbol);
         if (result != null) {
             return new TextActionParseResult(
                     Collections.singletonList(result.text),
@@ -327,6 +415,14 @@ public class TextParser implements ConfigChangeListener {
 
     @Override
     public void onCommandsChange(String commandsRaw) {
+        if (commandsRaw != null) {
+            try {
+                updateAvailableCommands(tn.eluea.kgpt.instruction.command.Commands.decodeCommands(commandsRaw));
+                return;
+            } catch (Exception e) {
+                tn.eluea.kgpt.util.Logger.log(e);
+            }
+        }
         loadAvailableCommands();
     }
 
@@ -337,5 +433,8 @@ public class TextParser implements ConfigChangeListener {
 
     @Override
     public void onOtherSettingsChange(Bundle otherSettings) {
+        if (otherSettings != null && otherSettings.containsKey("text_actions_enabled")) {
+            setTextActionsEnabled(otherSettings.getBoolean("text_actions_enabled", false));
+        }
     }
 }

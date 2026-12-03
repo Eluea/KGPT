@@ -28,6 +28,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
+    <queries>
+        <package android:name="com.google.android.inputmethod.latin" />
+        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
+    </queries>
+
     <application
         android:name=".KGPTApplication"
         android:allowBackup="true"
@@ -75,21 +82,6 @@
             android:exported="false" />
 
         <activity
-            android:name=".ui.lab.LabActivity"
-            android:theme="@style/Theme.KGPT"
-            android:exported="false" />
-
-        <activity
-            android:name=".ui.lab.apptrigger.AppTriggerActivity"
-            android:theme="@style/Theme.KGPT"
-            android:exported="false" />
-
-        <activity
-            android:name=".ui.lab.textactions.TextActionsActivity"
-            android:theme="@style/Theme.KGPT"
-            android:exported="false" />
-
-        <activity
             android:name=".ui.settings.BlurControlActivity"
             android:theme="@style/Theme.KGPT"
             android:exported="false" />
@@ -120,6 +112,7 @@
             android:name=".features.textactions.ui.TextActionsMenuActivity"
             android:theme="@style/Theme.KGPT.TextActionsMenu"
             android:excludeFromRecents="true"
+            android:taskAffinity=""
             android:exported="true" />
 
         <!-- PROCESS_TEXT Activity - Shows AI actions in text selection menu -->
@@ -127,8 +120,10 @@
             android:name=".features.textactions.ui.ProcessTextActivity"
             android:theme="@style/Theme.KGPT.Translucent"
             android:excludeFromRecents="true"
+            android:taskAffinity=""
             android:icon="@mipmap/ic_launcher"
             android:label="KGPT AI"
+            android:enabled="false"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
@@ -142,6 +137,14 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="tn.eluea.kgpt.INTERNET_SERVICE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".features.vision.service.VisionService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="tn.eluea.kgpt.VISION_SERVICE" />
             </intent-filter>
         </service>
 
@@ -163,6 +166,13 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Capability-token-scoped ContentProvider for sharing copied vision images -->
+        <provider
+            android:name=".features.vision.VisionClipboardProvider"
+            android:authorities="${applicationId}.visionclip"
+            android:exported="true"
+            android:grantUriPermissions="true" />
+
         <receiver
             android:name=".provider.BootReceiver"
             android:directBootAware="true"
@@ -182,54 +192,14 @@
             </intent-filter>
         </receiver>
 
-        <!-- Media Downloader Share Interceptor (Transparent Floating Entry) -->
-        <activity
-            android:name=".features.downloader.ui.MediaShareActivity"
-            android:theme="@style/Theme.KGPT.Translucent"
-            android:label="@string/nav_media_download"
-            android:launchMode="singleTop"
-            android:excludeFromRecents="true"
-            android:supportsPictureInPicture="false"
-            android:taskAffinity=""
+        <!-- Status callback receiver for non-root Split APK PackageInstaller sessions -->
+        <receiver
+            android:name=".core.downloader.SplitInstallStatusReceiver"
             android:exported="true">
             <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/*" />
+                <action android:name="tn.eluea.kgpt.ACTION_SPLIT_SESSION_STATUS" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="http" />
-                <data android:scheme="https" />
-                <data android:host="youtube.com" />
-                <data android:host="www.youtube.com" />
-                <data android:host="m.youtube.com" />
-                <data android:host="youtu.be" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="http" />
-                <data android:scheme="https" />
-                <data android:mimeType="video/*" />
-                <data android:mimeType="audio/*" />
-            </intent-filter>
-        </activity>
-
-        <!-- Media Downloader Lab Manager Screen -->
-        <activity
-            android:name=".features.downloader.ui.MediaDownloaderActivity"
-            android:theme="@style/Theme.KGPT"
-            android:exported="false" />
-
-        <!-- Media Download Foreground Service -->
-        <service
-            android:name=".features.downloader.service.MediaDownloadService"
-            android:foregroundServiceType="dataSync"
-            android:exported="false" />
+        </receiver>
 
         <meta-data
             android:name="xposedmodule"
@@ -239,13 +209,7 @@
             android:value="Integrate Generative AI like ChatGPT in keyboard." />
         <meta-data
             android:name="xposedminversion"
-            android:value="102" />
-        <meta-data
-            android:name="xposedsharedprefs"
-            android:value="true" />
-        <meta-data
-            android:name="xposedentry"
-            android:value="tn.eluea.kgpt.MainHook" />
+            android:value="100" />
     </application>
 
 </manifest>

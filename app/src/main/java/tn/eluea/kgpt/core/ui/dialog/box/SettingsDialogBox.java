@@ -99,6 +99,20 @@ public class SettingsDialogBox extends DialogBox {
                     switchToDialog(DialogType.OtherSettings);
                 });
 
+        // 5. Gboard Vision Quick Settings & Gallery (exclusively when hooked in Gboard)
+        if (tn.eluea.kgpt.features.vision.VisionConfig.isFeatureReadyForTrigger(themedContext)
+                || tn.eluea.kgpt.features.vision.VisionConfig.isGeminiKeyConfigured()) {
+            tn.eluea.kgpt.core.ui.dialog.utils.DialogUiUtils.addSettingsOption(
+                    optionsContainer,
+                    themedContext.getString(R.string.settings_dialog_vision_quick),
+                    R.drawable.ic_vision_lens_filled,
+                    themedContext,
+                    v -> {
+                        sheet.dismiss();
+                        switchToDialog(DialogType.VisionQuickSettings);
+                    });
+        }
+
         sheet.setContentView(layout);
         return sheet;
     }

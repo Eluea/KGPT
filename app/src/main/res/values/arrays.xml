@@ -28,5 +28,9 @@
         <item>বাংলা (Bengali)</item>
         <item>Tiếng Việt (Vietnamese)</item>
         <item>ไทย (Thai)</item>
+        <item>Nederlands (Dutch)</item>
+        <item>Polski (Polish)</item>
+        <item>Kiswahili (Swahili)</item>
+        <item>اردو (Urdu)</item>
     </string-array>
 </resources>

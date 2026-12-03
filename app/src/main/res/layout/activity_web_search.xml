@@ -17,7 +17,8 @@
         android:id="@+id/dim_background"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#80000000" />
+        android:alpha="0.5"
+        android:background="@android:color/black" />
 
     <!-- Bottom Sheet Container -->
     <LinearLayout
@@ -74,18 +75,23 @@
                 android:clickable="true"
                 android:focusable="true">
 
-                <!-- URL indicator dot -->
-                <View
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
-                    android:background="@drawable/bg_url_indicator" />
+                <!-- Switch Search Engine Button -->
+                <ImageView
+                    android:id="@+id/btn_switch_engine"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/cd_search_engine"
+                    android:padding="13dp"
+                    android:src="@drawable/ic_global_search_filled"
+                    app:tint="?attr/colorPrimary" />
 
                 <!-- URL Text -->
                 <TextView
                     android:id="@+id/tv_url"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="2dp"
                     android:layout_weight="1"
                     android:ellipsize="middle"
                     android:maxLines="1"
@@ -95,21 +101,22 @@
                 <!-- Open in browser button -->
                 <ImageView
                     android:id="@+id/btn_open_browser"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:padding="8dp"
+                    android:contentDescription="@string/cd_open_browser"
+                    android:padding="12dp"
                     android:src="@drawable/ic_open_in_new_filled"
-                    android:contentDescription="@string/open_in_browser"
                     app:tint="?attr/colorOnSurfaceVariant" />
 
                 <!-- Close button -->
                 <ImageView
                     android:id="@+id/btn_close"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:padding="6dp"
+                    android:contentDescription="@string/cd_close"
+                    android:padding="12dp"
                     android:src="@drawable/ic_close_circle_filled"
                     app:tint="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
@@ -147,20 +154,22 @@
                 <!-- Go button -->
                 <ImageView
                     android:id="@+id/btn_go_url"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:padding="6dp"
+                    android:contentDescription="@string/cd_go_url"
+                    android:padding="12dp"
                     android:src="@drawable/ic_arrow_circle_right_filled"
                     app:tint="?attr/colorPrimary" />
 
                 <!-- Cancel button -->
                 <ImageView
                     android:id="@+id/btn_cancel_edit"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:padding="6dp"
+                    android:contentDescription="@string/cd_close"
+                    android:padding="12dp"
                     android:src="@drawable/ic_close_circle_filled"
                     app:tint="?attr/colorOnSurfaceVariant" />
             </LinearLayout>

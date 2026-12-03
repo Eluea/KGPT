@@ -36,8 +36,8 @@ import tn.eluea.kgpt.text.parse.ParsePattern;
 import tn.eluea.kgpt.text.parse.PatternType;
 import tn.eluea.kgpt.ui.main.BottomSheetHelper;
 import tn.eluea.kgpt.ui.main.FloatingBottomSheet;
-import tn.eluea.kgpt.features.downloader.core.DownloaderEngine;
-import tn.eluea.kgpt.features.downloader.ui.CoreUpdateBottomSheet;
+import tn.eluea.kgpt.core.downloader.DownloaderBridge;
+import tn.eluea.kgpt.ui.lab.SplitDownloaderBottomSheet;
 import tn.eluea.kgpt.ui.main.adapters.PatternsAdapter;
 
 public class InvocationPatternsFragment extends Fragment {
@@ -68,9 +68,16 @@ public class InvocationPatternsFragment extends Fragment {
         patternsAdapter = new PatternsAdapter(patterns, new PatternsAdapter.OnPatternClickListener() {
             @Override
             public void onPatternClick(ParsePattern pattern, int position) {
-                if (pattern.getType() == PatternType.MediaDownloader && !DownloaderEngine.getInstance().isCoreInstalled(requireContext())) {
-                    new CoreUpdateBottomSheet(requireContext()).show();
-                    return;
+                if (pattern.getType() == PatternType.MediaDownloader) {
+                    DownloaderBridge.Provider provider = DownloaderBridge.getProvider(requireContext());
+                    if (provider == null) {
+                        SplitDownloaderBottomSheet.showInstallSheet(requireContext(), null, () -> loadPatterns());
+                        return;
+                    }
+                    if (!provider.isCoreInstalled(requireContext())) {
+                        provider.showCoreInstallerOrUpdater(requireContext(), () -> loadPatterns());
+                        return;
+                    }
                 }
                 showEditPatternDialog(pattern, position);
             }
@@ -183,10 +190,17 @@ public class InvocationPatternsFragment extends Fragment {
 
         switchEnabled.setChecked(pattern.isEnabled());
         switchEnabled.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (isChecked && pattern.getType() == PatternType.MediaDownloader && !DownloaderEngine.getInstance().isCoreInstalled(requireContext())) {
-                buttonView.post(() -> switchEnabled.setChecked(false));
-                new CoreUpdateBottomSheet(requireContext()).show();
-                dialog.dismiss();
+            if (isChecked && pattern.getType() == PatternType.MediaDownloader) {
+                DownloaderBridge.Provider provider = DownloaderBridge.getProvider(requireContext());
+                if (provider == null) {
+                    buttonView.post(() -> switchEnabled.setChecked(false));
+                    BottomSheetHelper.dismissDialog(dialog);
+                    SplitDownloaderBottomSheet.showInstallSheet(requireContext(), null, () -> loadPatterns());
+                } else if (!provider.isCoreInstalled(requireContext())) {
+                    buttonView.post(() -> switchEnabled.setChecked(false));
+                    BottomSheetHelper.dismissDialog(dialog);
+                    provider.showCoreInstallerOrUpdater(requireContext(), () -> loadPatterns());
+                }
             }
         });
 
@@ -214,7 +228,7 @@ public class InvocationPatternsFragment extends Fragment {
         });
 
         btnReset.setOnClickListener(v -> etSymbol.setText(pattern.getType().defaultSymbol));
-        btnCancel.setOnClickListener(v -> dialog.dismiss());
+        btnCancel.setOnClickListener(v -> BottomSheetHelper.dismissDialog(dialog));
 
         btnSave.setOnClickListener(v -> {
             String symbol = etSymbol.getText().toString();
@@ -258,7 +272,7 @@ public class InvocationPatternsFragment extends Fragment {
             patterns.set(position, newPattern);
             savePatterns();
             patternsAdapter.updatePatterns(patterns);
-            dialog.dismiss();
+            BottomSheetHelper.dismissDialog(dialog);
 
             String statusMsg = isEnabled ? "enabled" : "disabled";
             Toast.makeText(requireContext(), getString(R.string.msg_trigger_status_format, symbol, statusMsg),
@@ -281,7 +295,22 @@ public class InvocationPatternsFragment extends Fragment {
                 example = "Example: \"Hello?" + symbol + "\" -> AI responds";
                 break;
             case CommandCustom:
-                example = "Example: \"Hello" + symbol + "translate\" -> Translates";
+                example = "Example: \"Hello" + symbol + "tr" + symbol + "\" -> Translates";
+                break;
+            case WebSearch:
+                example = "Example: \"Android 15" + symbol + "\" -> Web search";
+                break;
+            case MediaDownloader:
+                example = "Example: \"https://youtu.be/..." + symbol + "\" -> Downloads media";
+                break;
+            case VisionFull:
+                example = "Example: \"Explain this" + symbol + "\" -> Full screen AI";
+                break;
+            case VisionCrop:
+                example = "Example: \"Reply kindly" + symbol + "\" -> Cropped screen AI";
+                break;
+            case VisionGallery:
+                example = "Example: \"" + symbol + "\" -> Opens AI image gallery";
                 break;
             case FormatItalic:
                 example = "Example: \"text" + symbol + "\" -> italic";
@@ -295,7 +324,8 @@ public class InvocationPatternsFragment extends Fragment {
     private void showResetPatternConfirmation(ParsePattern pattern, int position) {
         View sheetView = LayoutInflater.from(requireContext()).inflate(R.layout.bottom_sheet_delete_confirm, null);
         BottomSheetHelper.applyTheme(requireContext(), sheetView);
-        FloatingBottomSheet dialog = new FloatingBottomSheet(requireContext());
+        FloatingBottomSheet dialog = new FloatingBottomSheet(requireContext())
+                .setDestructiveDeleteMode(true);
         dialog.setContentView(sheetView);
 
         TextView tvTitle = sheetView.findViewById(R.id.tv_delete_title);
@@ -330,11 +360,13 @@ public class InvocationPatternsFragment extends Fragment {
     }
 
     private void syncConfig() {
-        Intent intent = new Intent("tn.eluea.kgpt.DIALOG_RESULT");
+        Intent intent = new Intent(tn.eluea.kgpt.ui.UiInteractor.ACTION_DIALOG_RESULT);
         String commandsRaw = SPManager.getInstance().getGenerativeAICommandsRaw();
-        intent.putExtra("tn.eluea.kgpt.command.LIST", commandsRaw);
+        intent.putExtra(tn.eluea.kgpt.ui.UiInteractor.EXTRA_COMMAND_LIST, commandsRaw);
         String patternsRaw = SPManager.getInstance().getParsePatternsRaw();
-        intent.putExtra("tn.eluea.kgpt.pattern.LIST", patternsRaw);
-        requireContext().sendBroadcast(intent);
+        if (patternsRaw != null) {
+            intent.putExtra(tn.eluea.kgpt.ui.UiInteractor.EXTRA_PATTERN_LIST, patternsRaw);
+        }
+        tn.eluea.kgpt.ui.UiInteractor.sendDialogResultBroadcast(requireContext(), intent);
     }
 }

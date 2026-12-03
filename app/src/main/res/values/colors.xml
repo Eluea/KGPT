@@ -11,9 +11,12 @@
     <!-- Primary Colors - default for Light Mode (Refined Blue #4285F4 based) -->
     <!-- Avoiding Purple #6750A4 -->
     <color name="primary">#4285F4</color>
-    <color name="surface_dark_amoled">#000000</color>
+    <color name="surface_dark_amoled">#161B24</color>
     <color name="primary_dark">#0b57d0</color>
     <color name="primary_light">#D2E3FC</color>
+    <color name="on_primary_dark">#002F65</color>
+    <color name="primary_container_dark">#0842A0</color>
+    <color name="on_primary_container_dark">#D3E3FD</color>
     
     <!-- Accent Colors -->
     <color name="accent">#1967D2</color>
@@ -35,11 +38,15 @@
     <color name="surface_dark">#1E1E1E</color>
     <color name="card_dark">#2B2D31</color>
     
-    <!-- AMOLED Dark Mode -->
+    <!-- AMOLED Dark Mode (Pure Black canvas + visible tonal surface steps) -->
     <color name="background_amoled">#000000</color>
-    <color name="surface_amoled">#0D0D0D</color>
-    <color name="card_amoled">#0D0D0D</color>
-    <color name="dock_amoled">#0D0D0D</color>
+    <color name="surface_amoled_lowest">#06080C</color>
+    <color name="surface_amoled_low">#0B0E14</color>
+    <color name="surface_amoled">#10141C</color>
+    <color name="card_amoled">#12161E</color>
+    <color name="surface_amoled_highest">#1E2430</color>
+    <color name="divider_amoled">#222938</color>
+    <color name="dock_amoled">#10141C</color>
     
     <!-- Text Colors - Light -->
     <color name="text_primary_light">#2D3436</color>
@@ -64,6 +71,14 @@
     <color name="error">#E74C3C</color>
     <color name="errorContainer">#FFDAD6</color>
     <color name="onErrorContainer">#410002</color>
+    <color name="error_glow_outer">#26D32F2F</color>
+    <color name="error_glow_inner">#FFDAD6</color>
+    <color name="error_icon_tint">#C62828</color>
+    <color name="primary_glow_outer">#224285F4</color>
+    <color name="primary_glow_inner">#D2E3FC</color>
+    <color name="success_glow_outer">#2400B894</color>
+    <color name="success_glow_inner">#D1F5EB</color>
+    <color name="success_icon_tint">#00795C</color>
     <color name="info">#74B9FF</color>
     
     <!-- Dock Colors -->

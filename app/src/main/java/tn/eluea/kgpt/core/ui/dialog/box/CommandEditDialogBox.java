@@ -71,6 +71,7 @@ public class CommandEditDialogBox extends DialogBox {
                 try {
                     sheet.dismiss();
                 } catch (Exception e) {
+                    android.util.Log.w("CommandEditDialogBox", "Dismiss guard error: " + e.getMessage());
                 }
                 return sheet;
             }
@@ -148,7 +149,7 @@ public class CommandEditDialogBox extends DialogBox {
                     tn.eluea.kgpt.ui.UiInteractor.ACTION_DIALOG_RESULT);
             broadcastIntent.putExtra(tn.eluea.kgpt.ui.UiInteractor.EXTRA_COMMAND_LIST,
                     tn.eluea.kgpt.instruction.command.Commands.encodeCommands(getConfig().commands));
-            getContext().sendBroadcast(broadcastIntent);
+            tn.eluea.kgpt.ui.UiInteractor.sendDialogResultBroadcast(getContext(), broadcastIntent);
 
             // Go back to command list instead of closing
             sheet.dismiss();
@@ -156,20 +157,38 @@ public class CommandEditDialogBox extends DialogBox {
         });
 
         btnDelete.setOnClickListener(v -> {
-            getConfig().commands.remove(commandIndex);
+            String cmdPrefix = getConfig().commands.get(commandIndex).getCommandPrefix();
+            androidx.appcompat.app.AlertDialog confirmDialog = new androidx.appcompat.app.AlertDialog.Builder(
+                    themedContext, R.style.AlertDialogTheme)
+                    .setTitle(R.string.title_delete_command)
+                    .setMessage(themedContext.getString(R.string.confirm_delete_command_msg, cmdPrefix))
+                    .setPositiveButton(R.string.action_delete, null)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .create();
+            confirmDialog.setOnShowListener(d -> {
+                tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
+                        confirmDialog,
+                        android.content.DialogInterface.BUTTON_POSITIVE,
+                        () -> {
+                            getConfig().commands.remove(commandIndex);
+                            getConfig().saveToProvider();
 
-            // Save immediately to ContentProvider and notify listeners
-            getConfig().saveToProvider();
+                            android.content.Intent broadcastIntent = new android.content.Intent(
+                                    tn.eluea.kgpt.ui.UiInteractor.ACTION_DIALOG_RESULT);
+                            broadcastIntent.putExtra(tn.eluea.kgpt.ui.UiInteractor.EXTRA_COMMAND_LIST,
+                                    tn.eluea.kgpt.instruction.command.Commands.encodeCommands(getConfig().commands));
+                            tn.eluea.kgpt.ui.UiInteractor.sendDialogResultBroadcast(getContext(), broadcastIntent);
 
-            // Send broadcast to notify CommandManager of the change
-            android.content.Intent broadcastIntent = new android.content.Intent(
-                    tn.eluea.kgpt.ui.UiInteractor.ACTION_DIALOG_RESULT);
-            broadcastIntent.putExtra(tn.eluea.kgpt.ui.UiInteractor.EXTRA_COMMAND_LIST,
-                    tn.eluea.kgpt.instruction.command.Commands.encodeCommands(getConfig().commands));
-            getContext().sendBroadcast(broadcastIntent);
-
-            sheet.dismiss();
-            switchToDialog(DialogType.EditCommandsList);
+                            sheet.dismiss();
+                            switchToDialog(DialogType.EditCommandsList);
+                        });
+                tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
+                        confirmDialog,
+                        android.content.DialogInterface.BUTTON_NEGATIVE,
+                        null);
+            });
+            tn.eluea.kgpt.util.DialogMotionHelper.attach(confirmDialog);
+            confirmDialog.show();
         });
 
         // Back Button

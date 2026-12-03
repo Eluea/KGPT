@@ -25,6 +25,7 @@ import tn.eluea.kgpt.text.parse.result.MediaDownloaderParseResult;
 import tn.eluea.kgpt.text.parse.result.ParseResult;
 import tn.eluea.kgpt.text.parse.result.SettingsParseResult;
 import tn.eluea.kgpt.text.parse.result.TextActionParseResult;
+import tn.eluea.kgpt.text.parse.result.VisionParseResult;
 import tn.eluea.kgpt.text.parse.result.WebSearchParseResult;
 import tn.eluea.kgpt.text.transform.format.TextUnicodeConverter;
 import tn.eluea.kgpt.features.textactions.TextActionPrompts;
@@ -67,6 +68,9 @@ public class BrainDispatcher {
             handleAppTrigger((AppTriggerParseResult) parseResult);
         } else if (parseResult instanceof TextActionParseResult) {
             handleTextAction((TextActionParseResult) parseResult, imsController);
+        } else if (parseResult instanceof VisionParseResult) {
+            tn.eluea.kgpt.features.vision.GboardVisionCoordinator.getInstance()
+                    .handleParseResult((VisionParseResult) parseResult);
         }
     }
 
@@ -113,7 +117,7 @@ public class BrainDispatcher {
 
     private void handleMediaDownloader(MediaDownloaderParseResult result) {
         String raw = result.url;
-        String extractedUrl = tn.eluea.kgpt.features.downloader.core.MediaUtils.extractUrl(raw);
+        String extractedUrl = tn.eluea.kgpt.core.downloader.UrlExtractor.extractUrl(raw);
         if (extractedUrl == null || extractedUrl.isEmpty()) {
             extractedUrl = raw != null ? raw.trim() : "";
         }
@@ -149,7 +153,7 @@ public class BrainDispatcher {
                 ", text='" + result.text + "'");
 
         if (result.action == tn.eluea.kgpt.features.textactions.domain.TextAction.DOWNLOAD) {
-            String extractedUrl = tn.eluea.kgpt.features.downloader.core.MediaUtils.extractUrl(result.text);
+            String extractedUrl = tn.eluea.kgpt.core.downloader.UrlExtractor.extractUrl(result.text);
             if (extractedUrl == null || extractedUrl.isEmpty()) {
                 extractedUrl = result.text != null ? result.text.trim() : "";
             }

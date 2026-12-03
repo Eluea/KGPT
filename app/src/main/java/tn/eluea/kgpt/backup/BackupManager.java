@@ -37,6 +37,7 @@ import tn.eluea.kgpt.llm.LanguageModel;
 import tn.eluea.kgpt.provider.ConfigClient;
 import tn.eluea.kgpt.settings.OtherSettingsType;
 import tn.eluea.kgpt.features.textactions.domain.TextAction;
+import tn.eluea.kgpt.util.MaterialYouManager;
 
 public class BackupManager {
 
@@ -48,6 +49,10 @@ public class BackupManager {
     private static final String KEY_SUB_MODELS = "sub_models";
     private static final String KEY_THEME = "theme";
     private static final String KEY_AMOLED = "amoled";
+    private static final String KEY_WINTER_MODE = "winter_mode";
+    private static final String KEY_CUSTOM_PROVIDERS = "custom_providers";
+    private static final String KEY_CUSTOM_PROVIDER_SUBMODELS = "custom_provider_submodels";
+    private static final String KEY_CUSTOM_PROVIDER_API_KEYS = "custom_provider_api_keys";
     private static final String KEY_MATERIAL_YOU_ENABLED = "material_you_enabled";
     private static final String KEY_MATERIAL_YOU_USE_WALLPAPER = "material_you_use_wallpaper";
     private static final String KEY_MATERIAL_YOU_SEED_COLOR = "material_you_seed_color";
@@ -92,6 +97,8 @@ public class BackupManager {
 
         if (options.isSelected(BackupOptions.Option.COMMANDS)) {
             backup.put(KEY_COMMANDS, spManager.getGenerativeAICommandsRaw());
+            backup.put(KEY_CUSTOM_PROVIDERS, spManager.getClient().getString(
+                    tn.eluea.kgpt.llm.model.CustomProviderManager.PREF_CUSTOM_PROVIDERS, "[]"));
             includedSections.put(BackupOptions.Option.COMMANDS.key);
         }
 
@@ -111,9 +118,25 @@ public class BackupManager {
                     subModels.put(model.name(), subModel);
             }
             backup.put(KEY_SUB_MODELS, subModels);
-            backup.put("custom_providers", spManager.getClient().getString(tn.eluea.kgpt.llm.model.CustomProviderManager.PREF_CUSTOM_PROVIDERS, "[]"));
-            backup.put("selected_provider_type", spManager.getClient().getString(tn.eluea.kgpt.llm.model.CustomProviderManager.PREF_SELECTED_PROVIDER_TYPE, tn.eluea.kgpt.llm.model.CustomProviderManager.TYPE_BUILTIN));
-            backup.put("selected_custom_provider_id", spManager.getClient().getString(tn.eluea.kgpt.llm.model.CustomProviderManager.PREF_SELECTED_CUSTOM_PROVIDER_ID, ""));
+            backup.put(KEY_CUSTOM_PROVIDERS, spManager.getClient().getString(
+                    tn.eluea.kgpt.llm.model.CustomProviderManager.PREF_CUSTOM_PROVIDERS, "[]"));
+            backup.put("selected_provider_type", spManager.getClient().getString(
+                    tn.eluea.kgpt.llm.model.CustomProviderManager.PREF_SELECTED_PROVIDER_TYPE,
+                    tn.eluea.kgpt.llm.model.CustomProviderManager.TYPE_BUILTIN));
+            backup.put("selected_custom_provider_id", spManager.getClient().getString(
+                    tn.eluea.kgpt.llm.model.CustomProviderManager.PREF_SELECTED_CUSTOM_PROVIDER_ID, ""));
+
+            JSONObject customSubModels = new JSONObject();
+            tn.eluea.kgpt.llm.model.CustomProviderManager cpm = tn.eluea.kgpt.llm.model.CustomProviderManager.getInstance();
+            for (tn.eluea.kgpt.llm.model.CustomProvider cp : cpm.getCustomProviders()) {
+                String sub = cpm.getCustomProviderSubModel(cp.getId());
+                if (sub != null && !sub.isEmpty()) {
+                    customSubModels.put(cp.getId(), sub);
+                }
+            }
+            if (customSubModels.length() > 0) {
+                backup.put(KEY_CUSTOM_PROVIDER_SUBMODELS, customSubModels);
+            }
             includedSections.put(BackupOptions.Option.LANGUAGE_MODEL.key);
         }
 
@@ -132,18 +155,32 @@ public class BackupManager {
                 }
             }
             backup.put(KEY_SENSITIVE_DATA, sensitiveData);
+
+            // Also include Custom Providers JSON and their API keys in SENSITIVE_DATA
+            backup.put(KEY_CUSTOM_PROVIDERS, spManager.getClient().getString(
+                    tn.eluea.kgpt.llm.model.CustomProviderManager.PREF_CUSTOM_PROVIDERS, "[]"));
+            JSONObject customKeys = new JSONObject();
+            tn.eluea.kgpt.llm.model.CustomProviderManager cpm = tn.eluea.kgpt.llm.model.CustomProviderManager.getInstance();
+            for (tn.eluea.kgpt.llm.model.CustomProvider cp : cpm.getCustomProviders()) {
+                String cpKey = cpm.getCustomProviderApiKey(cp.getId());
+                if (cpKey != null && !cpKey.isEmpty()) {
+                    customKeys.put(cp.getId(), cpKey);
+                }
+            }
+            if (customKeys.length() > 0) {
+                backup.put(KEY_CUSTOM_PROVIDER_API_KEYS, customKeys);
+            }
             includedSections.put(BackupOptions.Option.SENSITIVE_DATA.key);
         }
 
         if (options.isSelected(BackupOptions.Option.APPEARANCE)) {
+            MaterialYouManager myManager = MaterialYouManager.getInstance(context);
             backup.put(KEY_THEME, uiPrefs.getBoolean("theme_mode", false));
             backup.put(KEY_AMOLED, uiPrefs.getBoolean("amoled_mode", false));
-            backup.put(KEY_MATERIAL_YOU_ENABLED,
-                    (Boolean) spManager.getOtherSetting(OtherSettingsType.MaterialYouEnabled));
-            backup.put(KEY_MATERIAL_YOU_USE_WALLPAPER,
-                    (Boolean) spManager.getOtherSetting(OtherSettingsType.MaterialYouUseWallpaper));
-            backup.put(KEY_MATERIAL_YOU_SEED_COLOR,
-                    (Integer) spManager.getOtherSetting(OtherSettingsType.MaterialYouSeedColor));
+            backup.put(KEY_WINTER_MODE, uiPrefs.getBoolean("winter_mode", false));
+            backup.put(KEY_MATERIAL_YOU_ENABLED, myManager.isMaterialYouEnabled());
+            backup.put(KEY_MATERIAL_YOU_USE_WALLPAPER, myManager.isUseWallpaperSource());
+            backup.put(KEY_MATERIAL_YOU_SEED_COLOR, myManager.getSeedColor());
             backup.put(KEY_MATERIAL_YOU_SINGLE_TONE,
                     (Boolean) spManager.getOtherSetting(OtherSettingsType.MaterialYouSingleTone));
             includedSections.put(BackupOptions.Option.APPEARANCE.key);
@@ -224,7 +261,7 @@ public class BackupManager {
                     availableOptions.add(BackupOptions.Option.PATTERNS);
                 if (backup.has(KEY_LANGUAGE_MODEL))
                     availableOptions.add(BackupOptions.Option.LANGUAGE_MODEL);
-                if (backup.has(KEY_THEME) || backup.has(KEY_AMOLED))
+                if (backup.has(KEY_THEME) || backup.has(KEY_AMOLED) || backup.has(KEY_WINTER_MODE))
                     availableOptions.add(BackupOptions.Option.APPEARANCE);
                 if (backup.has(KEY_BLUR_ENABLED))
                     availableOptions.add(BackupOptions.Option.BLUR_SETTINGS);
@@ -235,7 +272,7 @@ public class BackupManager {
                 if (backup.has(KEY_TEXT_ACTIONS_ENABLED) || backup.has(KEY_TEXT_ACTIONS_LIST))
                     availableOptions.add(BackupOptions.Option.TEXT_ACTIONS);
                 // Check for sensitive data in legacy backups
-                if (backup.has(KEY_SENSITIVE_DATA))
+                if (backup.has(KEY_SENSITIVE_DATA) || backup.has(KEY_CUSTOM_PROVIDER_API_KEYS))
                     availableOptions.add(BackupOptions.Option.SENSITIVE_DATA);
             }
 
@@ -258,6 +295,9 @@ public class BackupManager {
 
             if (options.isSelected(BackupOptions.Option.COMMANDS) && backup.has(KEY_COMMANDS)) {
                 spManager.setGenerativeAICommandsRaw(backup.getString(KEY_COMMANDS));
+                if (backup.has(KEY_CUSTOM_PROVIDERS)) {
+                    restoreCustomProvidersJsonSafely(backup.getString(KEY_CUSTOM_PROVIDERS));
+                }
                 restoredCount++;
                 restoredItems.add("AI Commands");
             }
@@ -285,8 +325,17 @@ public class BackupManager {
                         }
                     }
                 }
-                if (backup.has("custom_providers")) {
-                    spManager.getClient().putString(tn.eluea.kgpt.llm.model.CustomProviderManager.PREF_CUSTOM_PROVIDERS, backup.getString("custom_providers"));
+                if (backup.has(KEY_CUSTOM_PROVIDERS)) {
+                    restoreCustomProvidersJsonSafely(backup.getString(KEY_CUSTOM_PROVIDERS));
+                }
+                if (backup.has(KEY_CUSTOM_PROVIDER_SUBMODELS)) {
+                    JSONObject customSubModels = backup.getJSONObject(KEY_CUSTOM_PROVIDER_SUBMODELS);
+                    tn.eluea.kgpt.llm.model.CustomProviderManager cpm = tn.eluea.kgpt.llm.model.CustomProviderManager.getInstance();
+                    Iterator<String> cpIds = customSubModels.keys();
+                    while (cpIds.hasNext()) {
+                        String cpId = cpIds.next();
+                        cpm.setCustomProviderSubModel(cpId, customSubModels.optString(cpId, ""));
+                    }
                 }
                 if (backup.has("selected_provider_type")) {
                     spManager.getClient().putString(tn.eluea.kgpt.llm.model.CustomProviderManager.PREF_SELECTED_PROVIDER_TYPE, backup.getString("selected_provider_type"));
@@ -297,28 +346,46 @@ public class BackupManager {
                 restoredItems.add("AI Model Settings");
             }
 
-            if (options.isSelected(BackupOptions.Option.SENSITIVE_DATA) && backup.has(KEY_SENSITIVE_DATA)) {
-                JSONObject sensitiveData = backup.getJSONObject(KEY_SENSITIVE_DATA);
-                Iterator<String> modelKeys = sensitiveData.keys();
-                while (modelKeys.hasNext()) {
-                    String modelName = modelKeys.next();
-                    try {
-                        LanguageModel model = LanguageModel.valueOf(modelName);
-                        JSONObject modelConfig = sensitiveData.getJSONObject(modelName);
-                        Iterator<String> fieldKeys = modelConfig.keys();
-                        while (fieldKeys.hasNext()) {
-                            String fieldName = fieldKeys.next();
-                            try {
-                                tn.eluea.kgpt.llm.LanguageModelField field = tn.eluea.kgpt.llm.LanguageModelField
-                                        .valueOf(fieldName);
-                                String value = modelConfig.getString(fieldName);
-                                spManager.setLanguageModelField(model, field, value);
-                            } catch (IllegalArgumentException | JSONException ignored) {
-                                // Skip invalid fields
+            if (options.isSelected(BackupOptions.Option.SENSITIVE_DATA)
+                    && (backup.has(KEY_SENSITIVE_DATA) || backup.has(KEY_CUSTOM_PROVIDER_API_KEYS))) {
+                if (backup.has(KEY_CUSTOM_PROVIDERS)) {
+                    restoreCustomProvidersJsonSafely(backup.getString(KEY_CUSTOM_PROVIDERS));
+                }
+                if (backup.has(KEY_SENSITIVE_DATA)) {
+                    JSONObject sensitiveData = backup.getJSONObject(KEY_SENSITIVE_DATA);
+                    Iterator<String> modelKeys = sensitiveData.keys();
+                    while (modelKeys.hasNext()) {
+                        String modelName = modelKeys.next();
+                        try {
+                            LanguageModel model = LanguageModel.valueOf(modelName);
+                            JSONObject modelConfig = sensitiveData.getJSONObject(modelName);
+                            Iterator<String> fieldKeys = modelConfig.keys();
+                            while (fieldKeys.hasNext()) {
+                                String fieldName = fieldKeys.next();
+                                try {
+                                    tn.eluea.kgpt.llm.LanguageModelField field = tn.eluea.kgpt.llm.LanguageModelField
+                                            .valueOf(fieldName);
+                                    String value = modelConfig.getString(fieldName);
+                                    spManager.setLanguageModelField(model, field, value);
+                                } catch (IllegalArgumentException | JSONException ignored) {
+                                    // Skip invalid fields
+                                }
                             }
+                        } catch (IllegalArgumentException ignored) {
+                            // Skip invalid models
                         }
-                    } catch (IllegalArgumentException ignored) {
-                        // Skip invalid models
+                    }
+                }
+                if (backup.has(KEY_CUSTOM_PROVIDER_API_KEYS)) {
+                    JSONObject customKeys = backup.getJSONObject(KEY_CUSTOM_PROVIDER_API_KEYS);
+                    tn.eluea.kgpt.llm.model.CustomProviderManager cpm = tn.eluea.kgpt.llm.model.CustomProviderManager.getInstance();
+                    Iterator<String> cpIds = customKeys.keys();
+                    while (cpIds.hasNext()) {
+                        String cpId = cpIds.next();
+                        String cpKey = customKeys.optString(cpId, "");
+                        if (!cpKey.isEmpty()) {
+                            cpm.setCustomProviderApiKey(cpId, cpKey);
+                        }
                     }
                 }
                 restoredCount++;
@@ -336,20 +403,30 @@ public class BackupManager {
                     editor.putBoolean("amoled_mode", backup.getBoolean(KEY_AMOLED));
                     restored = true;
                 }
+                if (backup.has(KEY_WINTER_MODE)) {
+                    boolean winterVal = backup.getBoolean(KEY_WINTER_MODE);
+                    editor.putBoolean("winter_mode", winterVal);
+                    configClient.putBoolean("winter_mode", winterVal);
+                    restored = true;
+                }
                 editor.apply();
+                MaterialYouManager myManager = MaterialYouManager.getInstance(context);
                 if (backup.has(KEY_MATERIAL_YOU_ENABLED)) {
-                    spManager.setOtherSetting(OtherSettingsType.MaterialYouEnabled,
-                            backup.getBoolean(KEY_MATERIAL_YOU_ENABLED));
+                    boolean val = backup.getBoolean(KEY_MATERIAL_YOU_ENABLED);
+                    myManager.setMaterialYouEnabled(val);
+                    spManager.setOtherSetting(OtherSettingsType.MaterialYouEnabled, val);
                     restored = true;
                 }
                 if (backup.has(KEY_MATERIAL_YOU_USE_WALLPAPER)) {
-                    spManager.setOtherSetting(OtherSettingsType.MaterialYouUseWallpaper,
-                            backup.getBoolean(KEY_MATERIAL_YOU_USE_WALLPAPER));
+                    boolean val = backup.getBoolean(KEY_MATERIAL_YOU_USE_WALLPAPER);
+                    myManager.setUseWallpaperSource(val);
+                    spManager.setOtherSetting(OtherSettingsType.MaterialYouUseWallpaper, val);
                     restored = true;
                 }
                 if (backup.has(KEY_MATERIAL_YOU_SEED_COLOR)) {
-                    spManager.setOtherSetting(OtherSettingsType.MaterialYouSeedColor,
-                            backup.getInt(KEY_MATERIAL_YOU_SEED_COLOR));
+                    int val = backup.getInt(KEY_MATERIAL_YOU_SEED_COLOR);
+                    myManager.setSeedColor(val);
+                    spManager.setOtherSetting(OtherSettingsType.MaterialYouSeedColor, val);
                     restored = true;
                 }
                 if (backup.has(KEY_MATERIAL_YOU_SINGLE_TONE)) {
@@ -469,12 +546,23 @@ public class BackupManager {
         }
     }
 
-    public boolean saveToFile(Uri uri, String backupJson) {
+    private void restoreCustomProvidersJsonSafely(String rawJson) {
+        if (rawJson == null || rawJson.trim().isEmpty()) return;
         try {
-            OutputStream outputStream = context.getContentResolver().openOutputStream(uri);
+            // Validate JSON array structure before storing
+            JSONArray arr = new JSONArray(rawJson);
+            spManager.getClient().putString(
+                    tn.eluea.kgpt.llm.model.CustomProviderManager.PREF_CUSTOM_PROVIDERS,
+                    arr.toString());
+        } catch (JSONException e) {
+            tn.eluea.kgpt.util.Logger.error("Skipping invalid custom_providers in backup: " + e.getMessage());
+        }
+    }
+
+    public boolean saveToFile(Uri uri, String backupJson) {
+        try (OutputStream outputStream = context.getContentResolver().openOutputStream(uri)) {
             if (outputStream != null) {
-                outputStream.write(backupJson.getBytes());
-                outputStream.close();
+                outputStream.write(backupJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 return true;
             }
         } catch (Exception e) {
@@ -485,15 +573,20 @@ public class BackupManager {
     }
 
     public String readFromFile(Uri uri) {
-        try {
-            InputStream inputStream = context.getContentResolver().openInputStream(uri);
+        try (InputStream inputStream = context.getContentResolver().openInputStream(uri)) {
             if (inputStream != null) {
-                BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream));
+                BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(inputStream, java.nio.charset.StandardCharsets.UTF_8));
                 StringBuilder sb = new StringBuilder();
                 String line;
-                while ((line = reader.readLine()) != null)
+                boolean first = true;
+                while ((line = reader.readLine()) != null) {
+                    if (!first) {
+                        sb.append('\n');
+                    }
                     sb.append(line);
-                inputStream.close();
+                    first = false;
+                }
                 return sb.toString();
             }
         } catch (Exception e) {

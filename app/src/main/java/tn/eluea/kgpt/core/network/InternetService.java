@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Amr Aldeeb @Eluea
+ * Copyright (c) 2025-2026 Amr Aldeeb @Eluea
  * GitHub: https://github.com/Eluea
  * Telegram: https://t.me/Eluea
  *
@@ -9,14 +9,15 @@ package tn.eluea.kgpt.core.network;
 
 import android.app.Service;
 import android.content.Intent;
+import android.os.Binder;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
 import android.os.RemoteException;
 import android.util.Log;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 
@@ -31,88 +32,134 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class InternetService extends Service {
+    private static final String TAG = "LSPosed-Bridge";
     public static final int SEND_REQUEST_WHAT = 2608;
     public static final int REQUEST_RESULT_WHAT = 2609;
 
-    private final Handler incomingHandler = new Handler(new Handler.Callback() {
+    private static final ExecutorService REQUEST_EXECUTOR = Executors.newFixedThreadPool(4);
+
+    private final Handler incomingHandler = new Handler(Looper.getMainLooper(), new Handler.Callback() {
         private void handleMessageAsync(Messenger replyMessenger, Bundle requestBundle, int what) {
-            Log.d("LSPosed-Bridge", "(KeyboardGPT) [External] Received new message what" + what);
-            if (what == SEND_REQUEST_WHAT) {
-                long requestId = requestBundle.getLong("request_id");
+            if (what != SEND_REQUEST_WHAT || replyMessenger == null || requestBundle == null) {
+                return;
+            }
+
+            long requestId = requestBundle.getLong("request_id");
+            boolean statusSent = false;
+
+            try {
                 URL url = (URL) requestBundle.getSerializable("url");
-                // noinspection unchecked
+                @SuppressWarnings("unchecked")
                 HashMap<String, List<String>> headers = (HashMap<String, List<String>>) requestBundle
                         .getSerializable("request_headers");
                 String method = requestBundle.getString("request_method");
                 String body = requestBundle.getString("request_body");
 
-                if (url == null)
-                    throw new IllegalArgumentException("url cannot be null");
-
-                try {
-                    Log.d("LSPosed-Bridge", "(KeyboardGPT) [External] Opening connection");
-                    HttpURLConnection con = (HttpURLConnection) url.openConnection();
-                    if (headers != null) {
-                        applyHeaders(headers, con);
-                    }
-
-                    if (method != null) {
-                        con.setRequestMethod(method);
-                    }
-
-                    if (body != null) {
-                        con.setDoOutput(true);
-                        try (OutputStream os = con.getOutputStream()) {
-                            byte[] input = body.getBytes(StandardCharsets.UTF_8);
-                            os.write(input, 0, input.length);
-                        }
-
-                        int responseCode = con.getResponseCode();
-                        replyMessenger.send(craftStatusCodeReply(requestId, responseCode));
-
-                        Log.d("LSPosed-Bridge", "(KeyboardGPT) [External] Got response code " + responseCode);
-                        InputStream is = responseCode == 200 ? con.getInputStream() : con.getErrorStream();
-
-                        try (BufferedReader reader = new BufferedReader(new InputStreamReader(is))) {
-                            String line;
-                            while ((line = reader.readLine()) != null) {
-                                Log.d("LSPosed-Bridge",
-                                        "(KeyboardGPT) [External] Sending line with length " + line.length());
-                                replyMessenger.send(craftInputStreamReply(requestId, line));
-                            }
-                        }
-
-                        replyMessenger.send(craftCompleteReply(requestId));
-                    }
-
-                } catch (Throwable t) {
-                    Log.e("LSPosed-Bridge", "Unexpected error while processing request", t);
-                    // Toast.makeText(InternetService.this, t.getClass().getName() + ":" +
-                    // t.getMessage(), Toast.LENGTH_SHORT).show();
+                if (url == null) {
+                    sendTransportError(replyMessenger, requestId, "Target URL is null");
+                    return;
                 }
 
+                String protocol = url.getProtocol() != null ? url.getProtocol().toLowerCase(Locale.ROOT) : "";
+                if (!"https".equals(protocol) && !"http".equals(protocol)) {
+                    sendTransportError(replyMessenger, requestId, "Unsupported URL scheme: " + protocol);
+                    return;
+                }
+
+                HttpURLConnection con = (HttpURLConnection) url.openConnection();
+                con.setConnectTimeout(20_000);
+                con.setReadTimeout(60_000);
+
+                if (headers != null) {
+                    applyHeaders(headers, con);
+                }
+                if (method != null) {
+                    con.setRequestMethod(method);
+                }
+
+                if (body != null) {
+                    con.setDoOutput(true);
+                    byte[] input = body.getBytes(StandardCharsets.UTF_8);
+                    try (OutputStream os = con.getOutputStream()) {
+                        os.write(input, 0, input.length);
+                    }
+                }
+
+                int responseCode = con.getResponseCode();
+                replyMessenger.send(craftStatusCodeReply(requestId, responseCode));
+                statusSent = true;
+
+                InputStream is = (responseCode >= 200 && responseCode < 300)
+                        ? con.getInputStream()
+                        : con.getErrorStream();
+
+                if (is != null) {
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            replyMessenger.send(craftInputStreamReply(requestId, line));
+                        }
+                    }
+                }
+
+                replyMessenger.send(craftCompleteReply(requestId));
+            } catch (Throwable t) {
+                Log.e(TAG, "Error processing proxied network request", t);
+                if (!statusSent) {
+                    sendTransportError(replyMessenger, requestId,
+                            t.getClass().getSimpleName() + ": " + (t.getMessage() != null ? t.getMessage() : "connection failed"));
+                } else {
+                    try {
+                        replyMessenger.send(craftCompleteReply(requestId));
+                    } catch (RemoteException ignored) {
+                    }
+                }
             }
         }
 
         @Override
         public boolean handleMessage(@NonNull Message msg) {
             Messenger messenger = msg.replyTo;
-            Bundle data = msg.getData();
+            Bundle rawData = msg.getData();
+            Bundle data = new Bundle();
+            if (rawData != null) {
+                data.putAll(rawData);
+            }
             int what = msg.what;
-            // Bounded pool instead of unbounded thread-per-request: a burst of
-            // requests can no longer spawn unlimited threads in this process.
+
+            int callingUid = msg.sendingUid > 0 ? msg.sendingUid : Binder.getCallingUid();
+            if (!tn.eluea.kgpt.security.CallerSecurityValidator.isAuthorizedForInternetProxy(
+                    InternetService.this, callingUid)) {
+                Log.w(TAG, "Blocked unauthorized InternetService request from uid=" + callingUid);
+                if (messenger != null && data.containsKey("request_id")) {
+                    sendTransportError(messenger, data.getLong("request_id"),
+                            "Unauthorized caller UID " + callingUid);
+                }
+                return false;
+            }
+
             REQUEST_EXECUTOR.execute(() -> handleMessageAsync(messenger, data, what));
             return true;
         }
     });
 
-    private static final java.util.concurrent.ExecutorService REQUEST_EXECUTOR =
-            java.util.concurrent.Executors.newFixedThreadPool(4);
-
     private final Messenger serviceMessenger = new Messenger(incomingHandler);
+
+    private static void sendTransportError(Messenger replyMessenger, long requestId, String errorMsg) {
+        try {
+            Message reply = craftReply(requestId, InternetServiceMessageType.STATUS_CODE);
+            reply.getData().putInt("status_code", 599);
+            reply.getData().putString("transport_error", errorMsg);
+            replyMessenger.send(reply);
+        } catch (RemoteException ignored) {
+        }
+    }
 
     private static Message craftReply(long requestId, InternetServiceMessageType type) {
         Message reply = Message.obtain(null, REQUEST_RESULT_WHAT);

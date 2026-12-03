@@ -41,18 +41,20 @@
 
             <FrameLayout
                 android:id="@+id/btn_info"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:padding="12dp"
                 android:layout_alignParentEnd="true"
                 android:layout_centerVertical="true"
                 android:background="@drawable/bg_info_button"
                 android:backgroundTint="?attr/colorSurfaceContainerHigh"
+                android:contentDescription="@string/cd_info"
                 android:clickable="true"
                 android:focusable="true">
 
                 <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_info_circle_filled"
                     app:tint="?attr/colorPrimary" />
@@ -77,7 +79,7 @@
             app:strokeColor="?attr/colorOutlineVariant"
             app:strokeWidth="1dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainer"
-            app:cardCornerRadius="16dp"
+            app:cardCornerRadius="@dimen/radius_card_section"
             app:cardElevation="0dp">
             
             <LinearLayout
@@ -88,6 +90,7 @@
 
                 <!-- Dark Mode -->
                 <LinearLayout
+                    android:id="@+id/dark_mode_container"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/ripple_settings_item"
@@ -129,7 +132,8 @@
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/switch_dark_mode"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:saveEnabled="false" />
                 </LinearLayout>
 
                 <!-- Divider -->
@@ -183,7 +187,8 @@
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/switch_amoled"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:saveEnabled="false" />
                 </LinearLayout>
 
                 <View
@@ -194,12 +199,15 @@
 
                 <!-- Winter Mode (Snowfall) -->
                 <LinearLayout
+                    android:id="@+id/winter_mode_container"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/ripple_settings_item"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:padding="12dp">
+                    android:padding="12dp"
+                    android:clickable="true"
+                    android:focusable="true">
 
                     <ImageView
                         android:id="@+id/icon_cloud_snow_outline"
@@ -233,7 +241,9 @@
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/switch_winter_mode"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:checked="false"
+                        android:saveEnabled="false" />
                 </LinearLayout>
 
                 <View
@@ -364,7 +374,7 @@
             app:strokeColor="?attr/colorOutlineVariant"
             app:strokeWidth="1dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainer"
-            app:cardCornerRadius="16dp"
+            app:cardCornerRadius="@dimen/radius_card_section"
             app:cardElevation="0dp">
 
             <LinearLayout
@@ -428,8 +438,85 @@
                     android:layout_marginVertical="16dp"
                     android:background="?attr/colorOutlineVariant" />
 
+                <!-- Text Window Chars (Opens FloatingBottomSheet) -->
+                <LinearLayout
+                    android:id="@+id/btn_text_window"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/ripple_settings_item"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="12dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:id="@+id/icon_text_window_chars"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:src="@drawable/ic_document_text_filled"
+                        app:tint="?attr/colorPrimary" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:baselineAligned="false">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/text_window_title"
+                                android:textAppearance="?attr/textAppearanceBodyLarge"
+                                android:textColor="?attr/colorOnSurface" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:background="@drawable/bg_unified_chip"
+                                android:backgroundTint="?attr/colorPrimaryContainer"
+                                android:paddingHorizontal="8dp"
+                                android:paddingVertical="2dp"
+                                android:text="@string/new_badge"
+                                android:textColor="?attr/colorOnPrimaryContainer"
+                                android:textSize="9sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tv_text_window_value"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/text_window_subtitle"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:src="@drawable/ic_arrow_right_filled"
+                        app:tint="?attr/colorPrimary" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="16dp"
+                    android:background="?attr/colorOutlineVariant" />
+
                 <!-- Logging -->
                 <LinearLayout
+                    android:id="@+id/logging_container"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/ripple_settings_item"
@@ -471,7 +558,8 @@
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/switch_logs"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:saveEnabled="false" />
                 </LinearLayout>
 
                 <View
@@ -482,6 +570,7 @@
 
                 <!-- Internet Service -->
                 <LinearLayout
+                    android:id="@+id/internet_container"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/ripple_settings_item"
@@ -523,7 +612,8 @@
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/switch_external_internet"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:saveEnabled="false" />
                 </LinearLayout>
 
                 <View
@@ -600,7 +690,7 @@
             app:strokeColor="?attr/colorOutlineVariant"
             app:strokeWidth="1dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainer"
-            app:cardCornerRadius="16dp"
+            app:cardCornerRadius="@dimen/radius_card_section"
             app:cardElevation="0dp">
 
             <LinearLayout
@@ -672,7 +762,7 @@
             app:strokeColor="?attr/colorOutlineVariant"
             app:strokeWidth="1dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainer"
-            app:cardCornerRadius="16dp"
+            app:cardCornerRadius="@dimen/radius_card_section"
             app:cardElevation="0dp">
 
             <LinearLayout
@@ -743,7 +833,7 @@
             android:layout_marginTop="16dp"
             android:layout_marginBottom="24dp"
             app:cardBackgroundColor="?attr/colorSurfaceContainer"
-            app:cardCornerRadius="16dp"
+            app:cardCornerRadius="@dimen/radius_card_section"
             app:cardElevation="0dp">
 
             <LinearLayout
@@ -802,7 +892,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="?attr/colorPrimary"
-                    app:cornerRadius="12dp"
+                    app:cornerRadius="@dimen/radius_btn_in_card"
                     app:icon="@drawable/ic_telegram"
                     app:iconGravity="textStart"
                     app:iconPadding="8dp"
@@ -820,7 +910,7 @@
                     android:textSize="14sp"
                     android:textStyle="bold"
                     app:backgroundTint="?attr/colorSecondary"
-                    app:cornerRadius="12dp"
+                    app:cornerRadius="@dimen/radius_btn_in_card"
                     app:icon="@drawable/ic_document_code_filled"
                     app:iconGravity="textStart"
                     app:iconPadding="8dp"

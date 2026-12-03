@@ -45,11 +45,10 @@
                 android:id="@+id/tv_header_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
+                android:fontFamily="@font/rookery_new_bold"
                 android:text="@string/nav_media_download"
                 android:textColor="?attr/colorOnSurface"
-                android:textSize="20sp"
-                android:textStyle="bold" />
+                android:textSize="20sp" />
 
             <TextView
                 android:id="@+id/tv_header_subtitle"
@@ -63,10 +62,13 @@
 
         <FrameLayout
             android:id="@+id/btn_close"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_alignParentEnd="true"
             android:layout_centerVertical="true"
+            android:clickable="true"
+            android:contentDescription="@string/cd_close"
+            android:focusable="true"
             android:background="@drawable/bg_circle_filled"
             android:backgroundTint="?attr/colorSurfaceVariant">
 
@@ -140,7 +142,7 @@
             android:layout_width="match_parent"
             android:layout_height="180dp"
             android:layout_marginBottom="12dp"
-            app:cardCornerRadius="16dp"
+            app:cardCornerRadius="@dimen/radius_card_in_sheet"
             app:cardElevation="0dp"
             app:strokeWidth="1dp"
             app:strokeColor="?attr/colorOutlineVariant"
@@ -284,7 +286,7 @@
                     android:textSize="13sp"
                     android:textStyle="bold"
                     app:backgroundTint="?attr/colorError"
-                    app:cornerRadius="12dp"
+                    app:cornerRadius="@dimen/radius_btn_in_sheet"
                     app:icon="@drawable/ic_close"
                     app:iconGravity="textStart"
                     app:iconSize="18dp"
@@ -300,10 +302,87 @@
                     android:text="Background"
                     android:textSize="13sp"
                     android:textStyle="bold"
-                    app:cornerRadius="12dp"
+                    app:cornerRadius="@dimen/radius_btn_in_sheet"
                     app:icon="@drawable/ic_open_in_new_filled"
                     app:iconGravity="textStart"
                     app:iconSize="18dp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Download Complete Action State (Persists with direct Open button) -->
+        <LinearLayout
+            android:id="@+id/layout_download_complete_state"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingTop="4dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:text="@string/download_complete"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_completed_file_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="middle"
+                android:gravity="center"
+                android:singleLine="true"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_download_done"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="@string/btn_close"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="14sp"
+                    app:backgroundTint="?attr/colorSurfaceContainerHigh"
+                    app:cornerRadius="@dimen/radius_btn_in_sheet"
+                    app:strokeWidth="0dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_open_downloaded"
+                    style="@style/Widget.Material3.Button"
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1.35"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="@string/btn_open"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/colorOnPrimary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="?attr/colorPrimary"
+                    app:cornerRadius="@dimen/radius_btn_in_sheet"
+                    app:icon="@drawable/ic_open_in_new_filled"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp"
+                    app:iconSize="18dp"
+                    app:iconTint="?attr/colorOnPrimary" />
             </LinearLayout>
         </LinearLayout>
 
@@ -330,7 +409,7 @@
                     android:layout_marginEnd="4dp"
                     android:clickable="true"
                     android:focusable="true"
-                    app:cardCornerRadius="14dp"
+                    app:cardCornerRadius="@dimen/radius_card_in_sheet"
                     app:cardElevation="0dp"
                     app:strokeWidth="1dp"
                     app:strokeColor="?attr/colorOutlineVariant"
@@ -388,7 +467,7 @@
                     android:layout_marginStart="4dp"
                     android:clickable="true"
                     android:focusable="true"
-                    app:cardCornerRadius="14dp"
+                    app:cardCornerRadius="@dimen/radius_card_in_sheet"
                     app:cardElevation="0dp"
                     app:strokeWidth="1dp"
                     app:strokeColor="?attr/colorOutlineVariant"
@@ -445,7 +524,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="12dp"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="@dimen/radius_card_in_sheet"
                 app:cardElevation="0dp"
                 app:strokeWidth="1dp"
                 app:strokeColor="?attr/colorOutlineVariant"
@@ -566,7 +645,7 @@
                         android:layout_marginEnd="6dp"
                         android:text="@string/chip_cut"
                         android:textSize="12sp"
-                        app:cornerRadius="10dp"
+                        app:cornerRadius="@dimen/radius_btn_in_nested"
                         app:icon="@drawable/ic_content_cut"
                         app:iconSize="16dp" />
 
@@ -579,7 +658,7 @@
                         android:layout_marginEnd="6dp"
                         android:text="@string/chip_thumbnail"
                         android:textSize="12sp"
-                        app:cornerRadius="10dp"
+                        app:cornerRadius="@dimen/radius_btn_in_nested"
                         app:icon="@drawable/ic_image_outline"
                         app:iconSize="16dp" />
 
@@ -592,7 +671,7 @@
                         android:layout_marginEnd="6dp"
                         android:text="@string/chip_chapters"
                         android:textSize="12sp"
-                        app:cornerRadius="10dp"
+                        app:cornerRadius="@dimen/radius_btn_in_nested"
                         app:icon="@drawable/ic_menu_book"
                         app:iconSize="16dp" />
 
@@ -605,7 +684,7 @@
                         android:layout_marginEnd="6dp"
                         android:text="@string/chip_subtitles"
                         android:textSize="12sp"
-                        app:cornerRadius="10dp"
+                        app:cornerRadius="@dimen/radius_btn_in_nested"
                         app:icon="@drawable/ic_subtitles_outline"
                         app:iconSize="16dp" />
 
@@ -618,7 +697,7 @@
                         android:layout_marginEnd="6dp"
                         android:text="@string/chip_recode"
                         android:textSize="12sp"
-                        app:cornerRadius="10dp"
+                        app:cornerRadius="@dimen/radius_btn_in_nested"
                         app:icon="@drawable/ic_movie_outline"
                         app:iconSize="16dp" />
 
@@ -631,7 +710,7 @@
                         android:layout_marginEnd="6dp"
                         android:text="@string/chip_filename"
                         android:textSize="12sp"
-                        app:cornerRadius="10dp"
+                        app:cornerRadius="@dimen/radius_btn_in_nested"
                         app:icon="@drawable/ic_document_text_filled"
                         app:iconSize="16dp" />
 
@@ -643,7 +722,7 @@
                         android:layout_height="38dp"
                         android:text="@string/chip_extra_command"
                         android:textSize="12sp"
-                        app:cornerRadius="10dp"
+                        app:cornerRadius="@dimen/radius_btn_in_nested"
                         app:icon="@drawable/ic_command_filled"
                         app:iconSize="16dp" />
                 </LinearLayout>
@@ -712,7 +791,7 @@
                 android:textSize="16sp"
                 android:textStyle="bold"
                 app:backgroundTint="?attr/colorPrimary"
-                app:cornerRadius="14dp"
+                app:cornerRadius="@dimen/radius_btn_in_sheet"
                 app:icon="@drawable/ic_download_filled"
                 app:iconGravity="textStart"
                 app:iconSize="22dp"

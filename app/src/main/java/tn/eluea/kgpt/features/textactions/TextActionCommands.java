@@ -93,9 +93,17 @@ public class TextActionCommands {
         COMMAND_MAP.put("dl", TextAction.DOWNLOAD);
     }
 
-    // Pattern to match: text $command
-    // The $ is followed by the command name
-    private static final Pattern ACTION_PATTERN = Pattern.compile("(.+)\\s*\\$([a-zA-Z]+)\\s*$");
+    // Pattern to match: text $command (DOTALL for multiline text)
+    private static final Pattern ACTION_PATTERN = Pattern.compile("(?s)(.+?)\\s*\\$([a-zA-Z]+)(\\s*)$");
+
+    private static boolean hasLongerCommandPrefix(String command) {
+        for (String key : COMMAND_MAP.keySet()) {
+            if (key.length() > command.length() && key.startsWith(command)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /**
      * Result of parsing a text action command.
@@ -121,18 +129,44 @@ public class TextActionCommands {
      * @return ParseResult if a valid command was found, null otherwise
      */
     public static ParseResult parse(String input) {
+        return parse(input, "$");
+    }
+
+    public static ParseResult parse(String input, String triggerSymbol) {
         if (input == null || input.isEmpty()) {
             return null;
         }
 
+        // 1. Suffix slash syntax with active AI trigger symbol: "hello /rephrase$" or "hello /improve#"
+        // Works seamlessly even when '$' is the main AI trigger symbol!
+        String sym = (triggerSymbol != null && !triggerSymbol.isEmpty()) ? triggerSymbol : "$";
+        if (input.endsWith(sym)) {
+            String withoutSym = input.substring(0, input.length() - sym.length());
+            int slashIdx = withoutSym.lastIndexOf('/');
+            if (slashIdx > 0 && Character.isWhitespace(withoutSym.charAt(slashIdx - 1))) {
+                String candidateCmd = withoutSym.substring(slashIdx + 1).trim().toLowerCase(java.util.Locale.ROOT);
+                String textPart = withoutSym.substring(0, slashIdx).trim();
+                TextAction slashAction = COMMAND_MAP.get(candidateCmd);
+                if (slashAction != null && !textPart.isEmpty()) {
+                    return new ParseResult(textPart, slashAction, 0, input.length());
+                }
+            }
+        }
+
+        // 2. Classic "$command" syntax: guard short prefix-ambiguous aliases (e.g. "$tr" vs "$translate",
+        // "$short" vs "$shorten", "$pro" vs "$professional") so they require trailing whitespace before firing,
+        // preventing premature firing mid-word!
         Matcher matcher = ACTION_PATTERN.matcher(input);
         if (matcher.find()) {
             String text = matcher.group(1).trim();
             String command = matcher.group(2).toLowerCase(java.util.Locale.ROOT);
+            String trailingSpace = matcher.group(3);
 
             TextAction action = COMMAND_MAP.get(command);
             if (action != null && !text.isEmpty()) {
-                // Find where the command starts (including the $)
+                if (hasLongerCommandPrefix(command) && (trailingSpace == null || trailingSpace.isEmpty())) {
+                    return null;
+                }
                 int commandStart = input.lastIndexOf("$");
                 return new ParseResult(text, action, commandStart, input.length());
             }

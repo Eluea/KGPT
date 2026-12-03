@@ -12,8 +12,7 @@
     android:id="@+id/coordinator"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:colorBackground"
-    android:fitsSystemWindows="true">
+    android:background="?android:colorBackground">
 
     <FrameLayout
         android:id="@+id/fragment_container"
@@ -72,10 +71,13 @@
                     android:id="@+id/nav_home"
                     android:layout_width="56dp"
                     android:layout_height="48dp"
+                    android:minWidth="48dp"
+                    android:minHeight="48dp"
                     android:layout_marginHorizontal="4dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
-                    android:focusable="true">
+                    android:focusable="true"
+                    android:contentDescription="@string/cd_nav_home">
 
                     <com.airbnb.lottie.LottieAnimationView
                         android:id="@+id/nav_home_lottie"
@@ -92,10 +94,13 @@
                     android:id="@+id/nav_models"
                     android:layout_width="56dp"
                     android:layout_height="48dp"
+                    android:minWidth="48dp"
+                    android:minHeight="48dp"
                     android:layout_marginHorizontal="4dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
-                    android:focusable="true">
+                    android:focusable="true"
+                    android:contentDescription="@string/cd_nav_models">
 
                     <com.airbnb.lottie.LottieAnimationView
                         android:id="@+id/nav_models_lottie"
@@ -112,10 +117,13 @@
                     android:id="@+id/nav_lab"
                     android:layout_width="56dp"
                     android:layout_height="48dp"
+                    android:minWidth="48dp"
+                    android:minHeight="48dp"
                     android:layout_marginHorizontal="4dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
-                    android:focusable="true">
+                    android:focusable="true"
+                    android:contentDescription="@string/cd_nav_lab">
 
                     <com.airbnb.lottie.LottieAnimationView
                         android:id="@+id/nav_lab_lottie"
@@ -132,10 +140,13 @@
                     android:id="@+id/nav_settings"
                     android:layout_width="56dp"
                     android:layout_height="48dp"
+                    android:minWidth="48dp"
+                    android:minHeight="48dp"
                     android:layout_marginHorizontal="4dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
-                    android:focusable="true">
+                    android:focusable="true"
+                    android:contentDescription="@string/cd_nav_settings">
 
                     <com.airbnb.lottie.LottieAnimationView
                         android:id="@+id/nav_settings_lottie"

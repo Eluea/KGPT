@@ -190,6 +190,10 @@ public class ModelsFragment extends Fragment implements ModelsAdapter.OnModelSel
         String customId = selectedCustomProvider != null ? selectedCustomProvider.getId() : null;
         adapter = new ModelsAdapter(models, customProviders, selectedModel, customId, this);
         rvModels.setLayoutManager(new GridLayoutManager(requireContext(), 3));
+        if (rvModels.getItemAnimator() instanceof androidx.recyclerview.widget.SimpleItemAnimator) {
+            ((androidx.recyclerview.widget.SimpleItemAnimator) rvModels.getItemAnimator())
+                    .setSupportsChangeAnimations(false);
+        }
         rvModels.setAdapter(adapter);
     }
 
@@ -457,14 +461,14 @@ public class ModelsFragment extends Fragment implements ModelsAdapter.OnModelSel
         LinearLayout tabContentModelsAuth = sheetView.findViewById(R.id.tab_content_models_auth);
         LinearLayout tabContentAdvancedTest = sheetView.findViewById(R.id.tab_content_advanced_test);
 
+        tn.eluea.kgpt.util.MotionBlurTransitionHelper.attachToTabLayout(tabLayout);
         tabLayout.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {
             @Override
             public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) {
                 int pos = tab.getPosition();
-                tn.eluea.kgpt.util.TransitionHelper.beginTransition(bottomSheetContainer, tn.eluea.kgpt.util.TransitionHelper.DURATION_NORMAL);
-                tabContentServer.setVisibility(pos == 0 ? View.VISIBLE : View.GONE);
-                tabContentModelsAuth.setVisibility(pos == 1 ? View.VISIBLE : View.GONE);
-                tabContentAdvancedTest.setVisibility(pos == 2 ? View.VISIBLE : View.GONE);
+                tn.eluea.kgpt.util.MotionBlurTransitionHelper.switchTabPanels(
+                        bottomSheetContainer, pos,
+                        tabContentServer, tabContentModelsAuth, tabContentAdvancedTest);
             }
             @Override public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab tab) {}
             @Override public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab tab) {}
@@ -775,22 +779,48 @@ public class ModelsFragment extends Fragment implements ModelsAdapter.OnModelSel
 
             btnDeleteProvider.setVisibility(View.VISIBLE);
             btnDeleteProvider.setOnClickListener(v -> {
-                new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-                        .setTitle(R.string.btn_delete_provider)
-                        .setMessage(getString(R.string.msg_confirm_delete_provider, existing.getName()))
-                        .setPositiveButton(R.string.btn_delete_provider, (d, w) -> {
-                            CustomProviderManager.getInstance().deleteCustomProvider(existing.getId());
-                            selectedCustomProvider = null;
-                            selectedModel = LanguageModel.Gemini;
-                            CustomProviderManager.getInstance().setSelectedProviderType(CustomProviderManager.TYPE_BUILTIN);
-                            refreshData();
-                            loadModelSettings(selectedModel);
-                            sendConfigBroadcast();
-                            dialog.dismiss();
-                            Toast.makeText(requireContext(), R.string.msg_provider_deleted, Toast.LENGTH_SHORT).show();
-                        })
-                        .setNegativeButton(R.string.cancel, null)
-                        .show();
+                View confirmView = LayoutInflater.from(requireContext())
+                        .inflate(R.layout.bottom_sheet_delete_confirm, null);
+                BottomSheetHelper.applyTheme(requireContext(), confirmView);
+                FloatingBottomSheet confirmSheet = new FloatingBottomSheet(requireContext())
+                        .setDestructiveDeleteMode(true);
+                confirmSheet.setContentView(confirmView);
+
+                TextView tvDeleteTitle = confirmView.findViewById(R.id.tv_delete_title);
+                View deleteChipContainer = confirmView.findViewById(R.id.chip_container);
+                TextView tvDeleteChipText = confirmView.findViewById(R.id.tv_chip_text);
+                TextView tvDeleteMessage = confirmView.findViewById(R.id.tv_delete_message);
+                MaterialButton btnCancelDelete = confirmView.findViewById(R.id.btn_cancel);
+                MaterialButton btnConfirmDelete = confirmView.findViewById(R.id.btn_delete);
+
+                if (tvDeleteTitle != null) tvDeleteTitle.setText(R.string.btn_delete_provider);
+                if (deleteChipContainer != null && tvDeleteChipText != null) {
+                    deleteChipContainer.setVisibility(View.VISIBLE);
+                    tvDeleteChipText.setText(existing.getName());
+                }
+                if (tvDeleteMessage != null) {
+                    tvDeleteMessage.setText(getString(R.string.msg_confirm_delete_provider, existing.getName()));
+                }
+                if (btnConfirmDelete != null) btnConfirmDelete.setText(R.string.action_delete);
+
+                if (btnCancelDelete != null) {
+                    btnCancelDelete.setOnClickListener(cv -> confirmSheet.dismiss());
+                }
+                if (btnConfirmDelete != null) {
+                    btnConfirmDelete.setOnClickListener(cv -> {
+                        CustomProviderManager.getInstance().deleteCustomProvider(existing.getId());
+                        selectedCustomProvider = null;
+                        selectedModel = LanguageModel.Gemini;
+                        CustomProviderManager.getInstance().setSelectedProviderType(CustomProviderManager.TYPE_BUILTIN);
+                        refreshData();
+                        loadModelSettings(selectedModel);
+                        sendConfigBroadcast();
+                        confirmSheet.dismiss();
+                        dialog.dismiss();
+                        Toast.makeText(requireContext(), R.string.msg_provider_deleted, Toast.LENGTH_SHORT).show();
+                    });
+                }
+                confirmSheet.show();
             });
         }
 
@@ -905,9 +935,7 @@ public class ModelsFragment extends Fragment implements ModelsAdapter.OnModelSel
             CustomProviderManager.getInstance().saveCustomProvider(providerToSave);
 
             String apiKey = etApiKey.getText() != null ? etApiKey.getText().toString().trim() : "";
-            if (!apiKey.isEmpty()) {
-                CustomProviderManager.getInstance().setCustomProviderApiKey(providerToSave.getId(), apiKey);
-            }
+            CustomProviderManager.getInstance().setCustomProviderApiKey(providerToSave.getId(), apiKey);
 
             CustomProviderManager.getInstance().setCustomProviderSubModel(providerToSave.getId(), defaultModel);
 
@@ -965,26 +993,35 @@ public class ModelsFragment extends Fragment implements ModelsAdapter.OnModelSel
         if (!isValidModelName(selectedModel, finalSubModel)) {
             String suggested = getSuggestedModel(selectedModel, finalSubModel);
 
-            new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(R.string.title_invalid_model_name)
-                    .setMessage("The model \"" + finalSubModel + "\" may not be valid.\n\nDid you mean: " + suggested
-                            + "?\n\nUsing an invalid model name will cause API errors.")
-                    .setPositiveButton("Use Suggested", (dialog, which) -> {
+            androidx.appcompat.app.AlertDialog suggestDialog =
+                    new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                            .setTitle(R.string.title_invalid_model_name)
+                            .setMessage("The model \"" + finalSubModel + "\" may not be valid.\n\nDid you mean: " + suggested
+                                    + "?\n\nUsing an invalid model name will cause API errors.")
+                            .setPositiveButton("Use Suggested", null)
+                            .setNegativeButton("Use Anyway", null)
+                            .setNeutralButton("Cancel", null)
+                            .create();
+            BottomSheetHelper.applyBlur(suggestDialog);
+            suggestDialog.show();
+            tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
+                    suggestDialog, android.content.DialogInterface.BUTTON_POSITIVE, () -> {
                         etSubModel.setText(suggested);
                         sp.setSubModel(selectedModel, suggested);
                         sendConfigBroadcast();
                         Toast.makeText(requireContext(), getString(R.string.msg_config_saved_with) + suggested,
                                 Toast.LENGTH_SHORT)
                                 .show();
-                    })
-                    .setNegativeButton("Use Anyway", (dialog, which) -> {
+                    });
+            tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
+                    suggestDialog, android.content.DialogInterface.BUTTON_NEGATIVE, () -> {
                         sp.setSubModel(selectedModel, finalSubModel);
                         sendConfigBroadcast();
                         Toast.makeText(requireContext(), R.string.msg_config_saved_warning, Toast.LENGTH_SHORT)
                                 .show();
-                    })
-                    .setNeutralButton("Cancel", null)
-                    .show();
+                    });
+            tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
+                    suggestDialog, android.content.DialogInterface.BUTTON_NEUTRAL, null);
             return;
         }
 

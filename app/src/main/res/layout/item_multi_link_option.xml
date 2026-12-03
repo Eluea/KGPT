@@ -16,7 +16,7 @@
     android:clickable="true"
     android:focusable="true"
     app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-    app:cardCornerRadius="14dp"
+    app:cardCornerRadius="@dimen/radius_card_item"
     app:cardElevation="0dp"
     app:rippleColor="?attr/colorControlHighlight"
     app:strokeColor="?attr/colorOutlineVariant"
@@ -47,7 +47,7 @@
             android:layout_width="96dp"
             android:layout_height="54dp"
             android:layout_marginStart="6dp"
-            app:cardCornerRadius="8dp"
+            app:cardCornerRadius="@dimen/radius_badge_compact"
             app:cardElevation="0dp"
             app:strokeWidth="0dp">
 

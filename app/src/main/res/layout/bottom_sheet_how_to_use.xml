@@ -32,8 +32,8 @@
         android:layout_width="80dp"
         android:layout_height="80dp"
         android:layout_gravity="center"
-        android:background="@drawable/bg_icon_glow_primary"
-        android:backgroundTint="?attr/colorPrimaryContainer">
+        android:tag="glow_primary"
+        android:background="@drawable/bg_icon_glow_primary">
 
         <com.airbnb.lottie.LottieAnimationView
             android:layout_width="44dp"
@@ -243,7 +243,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 app:cardBackgroundColor="?attr/colorSurfaceVariant"
-                app:cardCornerRadius="12dp"
+                app:cardCornerRadius="@dimen/radius_card_in_sheet"
                 app:cardElevation="0dp">
 
                 <LinearLayout
@@ -284,7 +284,7 @@
         android:textAllCaps="false"
         android:textSize="16sp"
         app:backgroundTint="?attr/colorPrimary"
-        app:cornerRadius="14dp"
+        app:cornerRadius="@dimen/radius_btn_in_sheet"
         app:icon="@drawable/ic_check"
         app:iconGravity="textStart"
         app:iconPadding="8dp"

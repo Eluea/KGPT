@@ -43,32 +43,35 @@ public class ConfigClient {
 
     private final ContentResolver mResolver;
     private final Context mContext;
+    private final boolean mIsSelfApp;
     // Thread-safe cache using ConcurrentHashMap
     private final Map<String, Object> mCache = new ConcurrentHashMap<>();
     private final Map<String, OnConfigChangeListener> mListeners = new ConcurrentHashMap<>();
     private ContentObserver mObserver;
 
     // ===== P1 FULL MIGRATION: framework-managed Remote Preferences =====
-    // Priority: REMOTE (LSPosed-managed, no world-readable files) →
-    // ContentProvider → XSharedPreferences → cache/default.
-    // ALL writes are DUAL (remote + provider) so legacy readers stay correct.
-    // Caveat (documented): direct provider writes that bypass ConfigClient
-    // (e.g. `adb shell content insert`) will not refresh the remote store.
-    private android.content.SharedPreferences remotePrefs = null;
-    private long lastRemoteAttempt = 0L;
-    private static final long REMOTE_RETRY_MS = 5_000L;
+    // In hooked processes: REMOTE (LSPosed-managed) → ContentProvider → XSharedPreferences.
+    // In KGPT's own app: ContentProvider (authoritative disk store) → REMOTE fallback,
+    // so early saves before XposedService binds are NEVER masked by stale remote data!
+    // ALL writes are DUAL (provider + remote) and synced on XposedService bind.
+    private volatile android.content.SharedPreferences remotePrefs = null;
+    private volatile long lastRemoteAttempt = 0L;
+    private static final long REMOTE_RETRY_MS = 500L;
 
     private android.content.SharedPreferences getRemote() {
-        // Retry with throttle: the service may bind (or the module instance
-        // may appear) AFTER this ConfigClient was created — a one-shot latch
-        // left remote writes silently skipped for the whole session.
-        long now = android.os.SystemClock.elapsedRealtime();
-        if (remotePrefs == null && (now - lastRemoteAttempt) < REMOTE_RETRY_MS) {
-            return null;
+        android.content.SharedPreferences existing = remotePrefs;
+        if (existing != null) {
+            return existing;
         }
-        lastRemoteAttempt = now;
+        if (!mIsSelfApp) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if ((now - lastRemoteAttempt) < REMOTE_RETRY_MS) {
+                return null;
+            }
+            lastRemoteAttempt = now;
+        }
         try {
-            if (IS_XPOSED_CONTEXT) {
+            if (!mIsSelfApp && IS_XPOSED_CONTEXT) {
                 tn.eluea.kgpt.MainHook hook = tn.eluea.kgpt.MainHook.getInstance();
                 if (hook != null) {
                     remotePrefs = hook.getRemotePreferences("kgpt_config");
@@ -84,6 +87,64 @@ public class ConfigClient {
             Log.w(TAG, "Remote preferences unavailable: " + t.getMessage());
         }
         return remotePrefs;
+    }
+
+    private void commitOrApply(android.content.SharedPreferences.Editor editor) {
+        if (editor == null) return;
+        try {
+            editor.commit();
+        } catch (Throwable t) {
+            editor.apply();
+        }
+    }
+
+    /**
+     * Mirrors all authoritative entries from ConfigProvider into LSPosed RemotePreferences.
+     * Invoked immediately when XposedService binds so any changes saved before service
+     * connection are pushed to hooked keyboard processes without loss.
+     */
+    public void syncProviderToRemote() {
+        if (!mIsSelfApp) return;
+        try {
+            remotePrefs = null; // refresh from active service
+            android.content.SharedPreferences rp = getRemote();
+            if (rp == null) return;
+
+            Cursor cursor = mResolver.query(ConfigProvider.CONTENT_URI, null, null, null, null);
+            if (cursor == null) return;
+            try {
+                android.content.SharedPreferences.Editor editor = rp.edit();
+                int keyIdx = cursor.getColumnIndex(ConfigProvider.COLUMN_KEY);
+                int valIdx = cursor.getColumnIndex(ConfigProvider.COLUMN_VALUE);
+                int typeIdx = cursor.getColumnIndex(ConfigProvider.COLUMN_TYPE);
+                int synced = 0;
+                while (cursor.moveToNext()) {
+                    if (keyIdx < 0 || valIdx < 0) break;
+                    String k = cursor.getString(keyIdx);
+                    String v = cursor.getString(valIdx);
+                    String type = typeIdx >= 0 ? cursor.getString(typeIdx) : ConfigProvider.TYPE_STRING;
+                    if (k == null || v == null) continue;
+                    if (ConfigProvider.TYPE_BOOLEAN.equals(type)) {
+                        editor.putBoolean(k, Boolean.parseBoolean(v));
+                    } else if (ConfigProvider.TYPE_INT.equals(type)) {
+                        try {
+                            editor.putInt(k, Integer.parseInt(v));
+                        } catch (NumberFormatException e) {
+                            editor.putString(k, v);
+                        }
+                    } else {
+                        editor.putString(k, v);
+                    }
+                    synced++;
+                }
+                commitOrApply(editor);
+                Log.d(TAG, "Synced " + synced + " entries from ConfigProvider to RemotePreferences");
+            } finally {
+                cursor.close();
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "syncProviderToRemote failed: " + t.getMessage());
+        }
     }
 
     // Flag to check if we're in Xposed context
@@ -110,8 +171,11 @@ public class ConfigClient {
 
     public ConfigClient(Context context) {
         mContext = context;
+        mIsSelfApp = context != null && "tn.eluea.kgpt".equals(context.getPackageName());
         mResolver = context.getContentResolver();
-        setupObserver();
+        if (mIsSelfApp) {
+            setupObserver();
+        }
     }
 
     private void setupObserver() {
@@ -157,23 +221,53 @@ public class ConfigClient {
         mListeners.remove(key);
     }
 
-    public String getString(String key, String defaultValue) {
-        // P1: REMOTE FIRST (framework-managed store)
+    public boolean contains(String key) {
+        if (key == null) return false;
+        if (mCache.containsKey(key)) return true;
         try {
-            android.content.SharedPreferences rp = getRemote();
-            if (rp != null) {
-                String v = rp.getString(key, null);
-                if (v != null) {
-                    mCache.put(key, v);
-                    return v;
+            Uri uri = Uri.withAppendedPath(ConfigProvider.CONTENT_URI, key);
+            Cursor cursor = mResolver.query(uri, null, null, null, null);
+            if (cursor != null) {
+                try {
+                    if (cursor.moveToFirst()) {
+                        return true;
+                    }
+                } finally {
+                    cursor.close();
                 }
             }
         } catch (Exception e) {
-            Log.d(TAG, "remote getString failed for: " + key);
+            Log.w(TAG, "Provider contains check failed for: " + key + " - " + e.getMessage());
+        }
+        try {
+            android.content.SharedPreferences rp = getRemote();
+            if (rp != null && rp.contains(key)) {
+                return true;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Remote contains check failed for: " + key + " - " + e.getMessage());
+        }
+        return false;
+    }
+
+    public String getString(String key, String defaultValue) {
+        // In hooked processes, prefer LSPosed RemotePreferences first (zero Binder IPC)
+        if (!mIsSelfApp) {
+            try {
+                android.content.SharedPreferences rp = getRemote();
+                if (rp != null) {
+                    String v = rp.getString(key, null);
+                    if (v != null) {
+                        mCache.put(key, v);
+                        return v;
+                    }
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "remote getString failed for: " + key + " - " + e.getMessage());
+            }
         }
 
-        // ContentProvider (single source of truth for the legacy path)
-        // This works in Xposed context because the provider is exported
+        // ContentProvider (authoritative store inside KGPT app; fallback IPC for hooked apps)
         try {
             Uri uri = Uri.withAppendedPath(ConfigProvider.CONTENT_URI, key);
             Cursor cursor = mResolver.query(uri, null, null, null, null);
@@ -189,19 +283,22 @@ public class ConfigClient {
                 }
             }
         } catch (Exception e) {
-            // Log.d(TAG, "Provider query failed for: " + key + " - " + e.getMessage());
+            Log.w(TAG, "Provider query failed for: " + key + " - " + e.getMessage());
         }
 
-        // Fallback: In Xposed context, try XSharedPreferences
-        if (IS_XPOSED_CONTEXT && XposedConfigReader.isAvailable()) {
+        // Inside KGPT app, fall back to RemotePreferences if provider had no entry
+        if (mIsSelfApp) {
             try {
-                String value = XposedConfigReader.getString(key, null);
-                if (value != null) {
-                    mCache.put(key, value);
-                    return value;
+                android.content.SharedPreferences rp = getRemote();
+                if (rp != null) {
+                    String v = rp.getString(key, null);
+                    if (v != null) {
+                        mCache.put(key, v);
+                        return v;
+                    }
                 }
             } catch (Exception e) {
-                Log.d(TAG, "XSharedPreferences failed for: " + key + " - " + e.getMessage());
+                Log.w(TAG, "remote fallback getString failed for: " + key + " - " + e.getMessage());
             }
         }
 
@@ -232,33 +329,35 @@ public class ConfigClient {
         try {
             mResolver.insert(ConfigProvider.CONTENT_URI, cv);
         } catch (Exception e) {
-            Log.w(TAG, "Provider insert failed for: " + key, e);
+            Log.w(TAG, "Provider insert failed for: " + key + " - " + e.getMessage());
         }
 
-        // P1: DUAL WRITE — mirror into the framework-managed remote store so
-        // remote-first readers (hooked processes) always see fresh values.
-        try {
-            android.content.SharedPreferences rp = getRemote();
-            if (rp != null) rp.edit().putString(key, value).apply();
-        } catch (Exception e) {
-            // F-B: drop the stale remote copy so reads fall through to the
-            // fresh provider value instead of being masked by it forever.
-            try { getRemote().edit().remove(key).apply(); } catch (Exception ignored) {}
-            Log.d(TAG, "remote putString failed for: " + key);
+        // P1: DUAL WRITE — only KGPT's own process owns writable XposedService RemotePreferences;
+        // XposedModule.getRemotePreferences in hooked apps is read-only by design.
+        if (mIsSelfApp) {
+            try {
+                android.content.SharedPreferences rp = getRemote();
+                if (rp != null) {
+                    commitOrApply(rp.edit().putString(key, value));
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "remote putString failed for: " + key + " - " + e.getMessage());
+            }
         }
     }
 
     public boolean getBoolean(String key, boolean defaultValue) {
-        // P1: REMOTE FIRST
-        try {
-            android.content.SharedPreferences rp = getRemote();
-            if (rp != null && rp.contains(key)) {
-                boolean v = rp.getBoolean(key, defaultValue);
-                mCache.put(key, v);
-                return v;
+        if (!mIsSelfApp) {
+            try {
+                android.content.SharedPreferences rp = getRemote();
+                if (rp != null && rp.contains(key)) {
+                    boolean v = rp.getBoolean(key, defaultValue);
+                    mCache.put(key, v);
+                    return v;
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "remote getBoolean failed for: " + key + " - " + e.getMessage());
             }
-        } catch (Exception e) {
-            Log.d(TAG, "remote getBoolean failed for: " + key);
         }
 
         // Check cache first
@@ -270,11 +369,11 @@ public class ConfigClient {
             try {
                 return Boolean.parseBoolean(cached.toString());
             } catch (Exception e) {
-                // Ignore
+                Log.w(TAG, "Invalid cached boolean for: " + key);
             }
         }
 
-        // Always try ContentProvider first
+        // Query ContentProvider
         try {
             Uri uri = Uri.withAppendedPath(ConfigProvider.CONTENT_URI, key);
             Cursor cursor = mResolver.query(uri, null, null, null, null);
@@ -293,17 +392,19 @@ public class ConfigClient {
                 }
             }
         } catch (Exception e) {
-            // Log.d(TAG, "Provider query failed for boolean: " + key);
+            Log.w(TAG, "Provider query failed for boolean: " + key + " - " + e.getMessage());
         }
 
-        // Fallback: In Xposed context, try XSharedPreferences
-        if (IS_XPOSED_CONTEXT && XposedConfigReader.isAvailable()) {
+        if (mIsSelfApp) {
             try {
-                boolean value = XposedConfigReader.getBoolean(key, defaultValue);
-                mCache.put(key, value);
-                return value;
+                android.content.SharedPreferences rp = getRemote();
+                if (rp != null && rp.contains(key)) {
+                    boolean v = rp.getBoolean(key, defaultValue);
+                    mCache.put(key, v);
+                    return v;
+                }
             } catch (Exception e) {
-                Log.d(TAG, "XSharedPreferences getBoolean failed for: " + key + " - " + e.getMessage());
+                Log.w(TAG, "remote fallback getBoolean failed for: " + key + " - " + e.getMessage());
             }
         }
 
@@ -321,30 +422,34 @@ public class ConfigClient {
         try {
             mResolver.insert(ConfigProvider.CONTENT_URI, cv);
         } catch (Exception e) {
-            Log.w(TAG, "Provider insert failed for: " + key, e);
+            Log.w(TAG, "Provider insert failed for: " + key + " - " + e.getMessage());
         }
 
-        // P1: DUAL WRITE (boolean mirrored as string for legacy readers)
-        try {
-            android.content.SharedPreferences rp = getRemote();
-            if (rp != null) rp.edit().putBoolean(key, value).apply();
-        } catch (Exception e) {
-            try { getRemote().edit().remove(key).apply(); } catch (Exception ignored) {}
-            Log.d(TAG, "remote putBoolean failed for: " + key);
+        // P1: DUAL WRITE (only from KGPT app)
+        if (mIsSelfApp) {
+            try {
+                android.content.SharedPreferences rp = getRemote();
+                if (rp != null) {
+                    commitOrApply(rp.edit().putBoolean(key, value));
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "remote putBoolean failed for: " + key + " - " + e.getMessage());
+            }
         }
     }
 
     public int getInt(String key, int defaultValue) {
-        // P1: REMOTE FIRST
-        try {
-            android.content.SharedPreferences rp = getRemote();
-            if (rp != null && rp.contains(key)) {
-                int v = rp.getInt(key, defaultValue);
-                mCache.put(key, v);
-                return v;
+        if (!mIsSelfApp) {
+            try {
+                android.content.SharedPreferences rp = getRemote();
+                if (rp != null && rp.contains(key)) {
+                    int v = rp.getInt(key, defaultValue);
+                    mCache.put(key, v);
+                    return v;
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "remote getInt failed for: " + key + " - " + e.getMessage());
             }
-        } catch (Exception e) {
-            Log.d(TAG, "remote getInt failed for: " + key);
         }
 
         // Check cache first
@@ -356,11 +461,11 @@ public class ConfigClient {
             try {
                 return Integer.parseInt(cached.toString());
             } catch (Exception e) {
-                // Ignore
+                Log.w(TAG, "Invalid cached int for: " + key);
             }
         }
 
-        // Always try ContentProvider first
+        // Query ContentProvider
         try {
             Uri uri = Uri.withAppendedPath(ConfigProvider.CONTENT_URI, key);
             Cursor cursor = mResolver.query(uri, null, null, null, null);
@@ -379,17 +484,19 @@ public class ConfigClient {
                 }
             }
         } catch (Exception e) {
-            // Log.d(TAG, "Provider query failed for int: " + key);
+            Log.w(TAG, "Provider query failed for int: " + key + " - " + e.getMessage());
         }
 
-        // Fallback: In Xposed context, try XSharedPreferences
-        if (IS_XPOSED_CONTEXT && XposedConfigReader.isAvailable()) {
+        if (mIsSelfApp) {
             try {
-                int value = XposedConfigReader.getInt(key, defaultValue);
-                mCache.put(key, value);
-                return value;
+                android.content.SharedPreferences rp = getRemote();
+                if (rp != null && rp.contains(key)) {
+                    int v = rp.getInt(key, defaultValue);
+                    mCache.put(key, v);
+                    return v;
+                }
             } catch (Exception e) {
-                Log.d(TAG, "XSharedPreferences getInt failed for: " + key + " - " + e.getMessage());
+                Log.w(TAG, "remote fallback getInt failed for: " + key + " - " + e.getMessage());
             }
         }
 
@@ -414,21 +521,20 @@ public class ConfigClient {
         try {
             mResolver.insert(ConfigProvider.CONTENT_URI, cv);
         } catch (Exception e) {
-            Log.w(TAG, "Provider insert failed for: " + key, e);
+            Log.w(TAG, "Provider insert failed for: " + key + " - " + e.getMessage());
         }
 
-        // P1: DUAL WRITE
-        try {
-            android.content.SharedPreferences rp = getRemote();
-            if (rp != null) rp.edit().putInt(key, value).apply();
-        } catch (Exception e) {
-            try { getRemote().edit().remove(key).apply(); } catch (Exception ignored) {}
-            Log.d(TAG, "remote putInt failed for: " + key);
+        // P1: DUAL WRITE (only from KGPT app)
+        if (mIsSelfApp) {
+            try {
+                android.content.SharedPreferences rp = getRemote();
+                if (rp != null) {
+                    commitOrApply(rp.edit().putInt(key, value));
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "remote putInt failed for: " + key + " - " + e.getMessage());
+            }
         }
-    }
-
-    public boolean contains(String key) {
-        return getString(key, null) != null;
     }
 
     public void clearCache() {

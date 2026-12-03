@@ -1,0 +1,92 @@
+plugins {
+    id 'com.android.dynamic-feature'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace = 'tn.eluea.kgpt.downloader'
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            excludes += [
+                '**/libpython.zip.so',
+                '**/libffmpeg.zip.so'
+            ]
+        }
+        resources {
+            excludes += ['META-INF/INDEX.LIST', 'META-INF/DEPENDENCIES', 'META-INF/LICENSE',
+                         'META-INF/LICENSE.txt', 'META-INF/license.txt', 'META-INF/NOTICE',
+                         'META-INF/NOTICE.txt', 'META-INF/notice.txt', 'META-INF/ASL2.0',
+                         'META-INF/*.kotlin_module']
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+android.applicationVariants.all { variant ->
+    variant.outputs.all { output ->
+        def buildType = variant.buildType.name
+        outputFileName = "KGPT-split-downloader-${buildType}-v4.2.0.apk"
+    }
+}
+
+configurations {
+    xposedApiAar
+}
+
+def extractXposedApiJar = tasks.register("extractXposedApiJar", Copy) {
+    from { zipTree(configurations.xposedApiAar.singleFile) }
+    include "classes.jar"
+    into layout.buildDirectory.dir("generated/xposed_api")
+    rename { "libxposed-api-102.jar" }
+}
+
+dependencies {
+    xposedApiAar 'io.github.libxposed:api:102.0.0'
+
+    implementation project(':app')
+
+    implementation 'androidx.core:core-ktx:1.16.0'
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'com.google.android.material:material:1.14.0'
+    implementation 'androidx.documentfile:documentfile:1.1.0'
+    implementation 'com.airbnb.android:lottie:6.7.1'
+
+    compileOnly files(extractXposedApiJar.map { new File(it.destinationDir, "libxposed-api-102.jar") }) {
+        builtBy extractXposedApiJar
+    }
+    implementation 'io.github.libxposed:service:101.0.0'
+
+    // Isolated heavy downloader & DEX scanning engines (never shipped in base.apk!)
+    implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
+    implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
+    implementation 'org.luckypray:dexkit:2.2.0'
+
+    testImplementation 'junit:junit:4.13.2'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}

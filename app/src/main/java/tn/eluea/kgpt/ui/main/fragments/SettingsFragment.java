@@ -30,6 +30,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -69,8 +70,9 @@ public class SettingsFragment extends Fragment {
 
     private MaterialSwitch switchDarkMode, switchAmoled, switchWinterMode, switchLogs, switchExternalInternet;
 
-    private LinearLayout amoledContainer, btnBackup, btnRestore, btnExportLogs, btnBlurControl, btnLanguage;
-    private TextView tvAboutVersion, tvCurrentLanguage;
+    private LinearLayout darkModeContainer, amoledContainer, winterModeContainer, loggingContainer, internetContainer;
+    private LinearLayout btnBackup, btnRestore, btnExportLogs, btnBlurControl, btnLanguage, btnTextWindow;
+    private TextView tvAboutVersion, tvCurrentLanguage, tvTextWindowValue;
     private FrameLayout btnInfo;
     private MaterialButton btnTelegramSupport, btnChangelog;
     private View rootView;
@@ -96,6 +98,8 @@ public class SettingsFragment extends Fragment {
     private BackupOptions pendingBackupOptions;
     private BackupOptions pendingRestoreOptions;
     private String pendingRestoreJson;
+    private boolean isUpdatingSwitches = false;
+    private boolean isThemeTransitionPending = false;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -155,10 +159,32 @@ public class SettingsFragment extends Fragment {
         initViews(view);
         applyAmoledIfNeeded();
         applyThemeColors();
-        // applyCandyColorsIfNeeded(); // Removed
         loadSettings();
         setupListeners();
-        setupScrollListener();
+    }
+
+    @Override
+    public void onViewStateRestored(@Nullable Bundle savedInstanceState) {
+        super.onViewStateRestored(savedInstanceState);
+        // Re-sync switches from persisted preferences after view state restoration
+        // so stale CompoundButton states can never re-trigger theme recreation.
+        loadSettings();
+    }
+
+    @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (!hidden && isAdded()) {
+            updateLanguageText();
+            loadSettings();
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        isThemeTransitionPending = false;
+        isUpdatingSwitches = false;
+        super.onDestroyView();
     }
 
     private void setupScrollListener() {
@@ -188,7 +214,7 @@ public class SettingsFragment extends Fragment {
     private final Runnable updateObstaclesRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!isAdded() || getActivity() == null)
+            if (!isAdded() || isHidden() || getActivity() == null)
                 return;
 
             // Find obstacles (Cards)
@@ -234,7 +260,11 @@ public class SettingsFragment extends Fragment {
         btnBlurControl = view.findViewById(R.id.btn_blur_control);
         switchLogs = view.findViewById(R.id.switch_logs);
         switchExternalInternet = view.findViewById(R.id.switch_external_internet);
+        darkModeContainer = view.findViewById(R.id.dark_mode_container);
         amoledContainer = view.findViewById(R.id.amoled_container);
+        winterModeContainer = view.findViewById(R.id.winter_mode_container);
+        loggingContainer = view.findViewById(R.id.logging_container);
+        internetContainer = view.findViewById(R.id.internet_container);
         tvAboutVersion = view.findViewById(R.id.tv_about_version);
         btnInfo = view.findViewById(R.id.btn_info);
         btnTelegramSupport = view.findViewById(R.id.btn_telegram_support);
@@ -243,6 +273,9 @@ public class SettingsFragment extends Fragment {
         btnExportLogs = view.findViewById(R.id.btn_export_logs);
         btnLanguage = view.findViewById(R.id.btn_language);
         tvCurrentLanguage = view.findViewById(R.id.tv_current_language);
+        btnTextWindow = view.findViewById(R.id.btn_text_window);
+        tvTextWindowValue = view.findViewById(R.id.tv_text_window_value);
+        updateTextWindowSummary();
 
         // Initialize icons for candy colors
         iconDarkMode = view.findViewById(R.id.icon_dark_mode);
@@ -319,10 +352,10 @@ public class SettingsFragment extends Fragment {
     }
 
     private void applyAmoledIfNeeded() {
-        boolean isAmoled = uiPrefs.getBoolean(PREF_AMOLED, false);
         boolean isDarkMode = uiPrefs.getBoolean(PREF_THEME, false);
+        boolean isAmoled = isDarkMode && uiPrefs.getBoolean(PREF_AMOLED, false);
 
-        if (isDarkMode && isAmoled) {
+        if (isAmoled) {
             // Apply AMOLED colors
             rootView.setBackgroundColor(ContextCompat.getColor(requireContext(), R.color.background_amoled));
 
@@ -348,66 +381,137 @@ public class SettingsFragment extends Fragment {
     }
 
     private void loadSettings() {
-        // UI Settings
-        boolean isDarkMode = uiPrefs.getBoolean(PREF_THEME, false);
-        boolean isAmoled = uiPrefs.getBoolean(PREF_AMOLED, false);
-
-        switchDarkMode.setChecked(isDarkMode);
-        switchAmoled.setChecked(isAmoled);
-
-        // Winter Mode
-        boolean isWinterMode = uiPrefs.getBoolean(PREF_WINTER_MODE, false);
-        if (switchWinterMode != null) {
-            switchWinterMode.setChecked(isWinterMode);
+        if (uiPrefs == null) {
+            return;
         }
+        isUpdatingSwitches = true;
+        try {
+            // UI Settings
+            boolean isDarkMode = uiPrefs.getBoolean(PREF_THEME, false);
+            boolean storedAmoled = uiPrefs.getBoolean(PREF_AMOLED, false);
+            boolean isAmoled = isDarkMode && storedAmoled;
 
-        // AMOLED option only available when dark mode is enabled
-        amoledContainer.setAlpha(isDarkMode ? 1.0f : 0.5f);
-        switchAmoled.setEnabled(isDarkMode);
+            if (!isDarkMode && storedAmoled) {
+                uiPrefs.edit().putBoolean(PREF_AMOLED, false).commit();
+            }
 
-        // App Settings
-        if (SPManager.isReady()) {
-            switchLogs.setChecked(SPManager.getInstance().getEnableLogs());
-            switchExternalInternet.setChecked(SPManager.getInstance().getEnableExternalInternet());
+            if (switchDarkMode != null) {
+                switchDarkMode.setChecked(isDarkMode);
+                switchDarkMode.jumpDrawablesToCurrentState();
+            }
+            if (amoledContainer != null) {
+                amoledContainer.setAlpha(isDarkMode ? 1.0f : 0.5f);
+            }
+            if (switchAmoled != null) {
+                switchAmoled.setEnabled(isDarkMode);
+                switchAmoled.setChecked(isAmoled);
+                switchAmoled.jumpDrawablesToCurrentState();
+            }
+
+            // Winter Mode
+            boolean isWinterMode = uiPrefs.getBoolean(PREF_WINTER_MODE, false);
+            if (switchWinterMode != null) {
+                switchWinterMode.setChecked(isWinterMode);
+                switchWinterMode.jumpDrawablesToCurrentState();
+            }
+
+            // App Settings
+            if (SPManager.isReady()) {
+                if (switchLogs != null) {
+                    switchLogs.setChecked(SPManager.getInstance().getEnableLogs());
+                    switchLogs.jumpDrawablesToCurrentState();
+                }
+                if (switchExternalInternet != null) {
+                    switchExternalInternet.setChecked(SPManager.getInstance().getEnableExternalInternet());
+                    switchExternalInternet.jumpDrawablesToCurrentState();
+                }
+            }
+
+            // Version
+            if (tvAboutVersion != null) {
+                tvAboutVersion.setText("Version " + BuildConfig.VERSION_NAME);
+            }
+
+            // Language
+            updateLanguageText();
+        } finally {
+            isUpdatingSwitches = false;
         }
-
-        // Version
-        // Version
-        tvAboutVersion.setText("Version " + BuildConfig.VERSION_NAME);
-
-        // Language
-        updateLanguageText();
     }
 
     private void setupListeners() {
         switchDarkMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            uiPrefs.edit().putBoolean(PREF_THEME, isChecked).apply();
-
-            // Update AMOLED option availability
-            amoledContainer.setAlpha(isChecked ? 1.0f : 0.5f);
-            switchAmoled.setEnabled(isChecked);
-
-            if (!isChecked && switchAmoled.isChecked()) {
-                switchAmoled.setChecked(false);
-                uiPrefs.edit().putBoolean(PREF_AMOLED, false).apply();
+            if (isUpdatingSwitches || isThemeTransitionPending) {
+                return;
             }
+            boolean currentDark = uiPrefs.getBoolean(PREF_THEME, false);
+            boolean currentAmoled = uiPrefs.getBoolean(PREF_AMOLED, false);
+            if (currentDark == isChecked && (isChecked || !currentAmoled)) {
+                isUpdatingSwitches = true;
+                try {
+                    amoledContainer.setAlpha(isChecked ? 1.0f : 0.5f);
+                    switchAmoled.setEnabled(isChecked);
+                } finally {
+                    isUpdatingSwitches = false;
+                }
+                return;
+            }
+
+            isThemeTransitionPending = true;
+            isUpdatingSwitches = true;
+            try {
+                SharedPreferences.Editor editor = uiPrefs.edit().putBoolean(PREF_THEME, isChecked);
+
+                // Update AMOLED option availability
+                amoledContainer.setAlpha(isChecked ? 1.0f : 0.5f);
+                switchAmoled.setEnabled(isChecked);
+
+                if (!isChecked) {
+                    if (switchAmoled.isChecked()) {
+                        switchAmoled.setChecked(false);
+                        switchAmoled.jumpDrawablesToCurrentState();
+                    }
+                    editor.putBoolean(PREF_AMOLED, false);
+                }
+                // Commit synchronously before AppCompat/Activity recreation reads prefs
+                editor.commit();
+            } finally {
+                isUpdatingSwitches = false;
+            }
+
+            buttonView.postDelayed(() -> isThemeTransitionPending = false, 1000L);
+
+            int targetNightMode = isChecked
+                    ? androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+                    : androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;
+            int prevNightMode = androidx.appcompat.app.AppCompatDelegate.getDefaultNightMode();
+            boolean uiAlreadyAtTarget = BottomSheetHelper.isDarkMode(requireContext()) == isChecked;
 
             // Apply theme change globally
             KGPTApplication.applyTheme(isChecked);
 
-            // Recreate to apply theme
-            if (getActivity() != null) {
+            // AppCompatDelegate.setDefaultNightMode(...) automatically recreates attached
+            // AppCompatActivities when night mode changes; only recreate manually if
+            // AppCompatDelegate was already at the target night mode.
+            if ((prevNightMode == targetNightMode || uiAlreadyAtTarget)
+                    && getActivity() != null && !getActivity().isFinishing() && !getActivity().isDestroyed()) {
                 getActivity().recreate();
             }
         });
 
         if (switchWinterMode != null) {
             switchWinterMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (isUpdatingSwitches) {
+                    return;
+                }
                 uiPrefs.edit().putBoolean(PREF_WINTER_MODE, isChecked).apply();
+                if (SPManager.isReady()) {
+                    SPManager.getInstance().getConfigClient().putBoolean(PREF_WINTER_MODE, isChecked);
+                }
 
-                // Notify MainActivity to update visibility immediately
+                // Notify MainActivity to smoothly start or dissolve winter effect
                 if (getActivity() instanceof tn.eluea.kgpt.ui.main.MainActivity) {
-                    ((tn.eluea.kgpt.ui.main.MainActivity) getActivity()).applyWinterMode();
+                    ((tn.eluea.kgpt.ui.main.MainActivity) getActivity()).applyWinterMode(true);
                 }
             });
         }
@@ -423,12 +527,29 @@ public class SettingsFragment extends Fragment {
         }
 
         switchAmoled.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (!switchAmoled.isEnabled())
+            if (isUpdatingSwitches || isThemeTransitionPending || !switchAmoled.isEnabled()) {
                 return;
+            }
+            if (!uiPrefs.getBoolean(PREF_THEME, false)) {
+                isUpdatingSwitches = true;
+                try {
+                    switchAmoled.setChecked(false);
+                } finally {
+                    isUpdatingSwitches = false;
+                }
+                uiPrefs.edit().putBoolean(PREF_AMOLED, false).commit();
+                return;
+            }
+            if (uiPrefs.getBoolean(PREF_AMOLED, false) == isChecked) {
+                return;
+            }
 
-            uiPrefs.edit().putBoolean(PREF_AMOLED, isChecked).apply();
-            // Recreate activity to apply AMOLED theme
-            if (getActivity() != null) {
+            isThemeTransitionPending = true;
+            uiPrefs.edit().putBoolean(PREF_AMOLED, isChecked).commit();
+            buttonView.postDelayed(() -> isThemeTransitionPending = false, 1000L);
+
+            // Recreate activity cleanly once to apply/remove AMOLED overlay
+            if (getActivity() != null && !getActivity().isFinishing() && !getActivity().isDestroyed()) {
                 getActivity().recreate();
             }
         });
@@ -439,16 +560,62 @@ public class SettingsFragment extends Fragment {
         });
 
         switchLogs.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isUpdatingSwitches) {
+                return;
+            }
             if (SPManager.isReady()) {
                 SPManager.getInstance().setOtherSetting(OtherSettingsType.EnableLogs, isChecked);
             }
         });
 
         switchExternalInternet.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isUpdatingSwitches) {
+                return;
+            }
             if (SPManager.isReady()) {
                 SPManager.getInstance().setOtherSetting(OtherSettingsType.EnableExternalInternet, isChecked);
             }
         });
+
+        if (darkModeContainer != null) {
+            darkModeContainer.setOnClickListener(v -> {
+                if (switchDarkMode != null && switchDarkMode.isEnabled()) {
+                    switchDarkMode.toggle();
+                }
+            });
+        }
+
+        if (amoledContainer != null) {
+            amoledContainer.setOnClickListener(v -> {
+                if (switchAmoled != null && switchAmoled.isEnabled()) {
+                    switchAmoled.toggle();
+                }
+            });
+        }
+
+        if (winterModeContainer != null) {
+            winterModeContainer.setOnClickListener(v -> {
+                if (switchWinterMode != null && switchWinterMode.isEnabled()) {
+                    switchWinterMode.toggle();
+                }
+            });
+        }
+
+        if (loggingContainer != null) {
+            loggingContainer.setOnClickListener(v -> {
+                if (switchLogs != null && switchLogs.isEnabled()) {
+                    switchLogs.toggle();
+                }
+            });
+        }
+
+        if (internetContainer != null) {
+            internetContainer.setOnClickListener(v -> {
+                if (switchExternalInternet != null && switchExternalInternet.isEnabled()) {
+                    switchExternalInternet.toggle();
+                }
+            });
+        }
 
         btnInfo.setOnClickListener(v -> showInfoBottomSheet());
 
@@ -467,6 +634,9 @@ public class SettingsFragment extends Fragment {
         }
         btnExportLogs.setOnClickListener(v -> startExportLogs());
         btnLanguage.setOnClickListener(v -> showLanguageDialog());
+        if (btnTextWindow != null) {
+            btnTextWindow.setOnClickListener(v -> showTextWindowBottomSheet());
+        }
 
         // Update settings - open dedicated activity
         if (btnUpdateSettings != null) {
@@ -543,6 +713,113 @@ public class SettingsFragment extends Fragment {
                 });
             }
         }).start();
+    }
+
+    private int getCurrentTextWindowChars() {
+        return SPManager.isReady()
+                ? SPManager.getInstance().getConfigClient().getInt(
+                        "text_window_chars", tn.eluea.kgpt.ui.IMSController.DEFAULT_TEXT_WINDOW_CHARS)
+                : uiPrefs.getInt("text_window_chars", tn.eluea.kgpt.ui.IMSController.DEFAULT_TEXT_WINDOW_CHARS);
+    }
+
+    private void persistTextWindowChars(int value) {
+        uiPrefs.edit().putInt("text_window_chars", value).apply();
+        android.content.SharedPreferences wrPrefs =
+                tn.eluea.kgpt.provider.WorldReadablePrefs.getPrefs(requireContext());
+        if (wrPrefs != null) {
+            wrPrefs.edit().putInt("text_window_chars", value).apply();
+        }
+        if (SPManager.isReady()) {
+            SPManager.getInstance().getConfigClient().putInt("text_window_chars", value);
+        }
+        try {
+            tn.eluea.kgpt.ui.IMSController.getInstance().setTextWindowChars(value);
+        } catch (Throwable ignored) {
+        }
+        updateTextWindowSummary();
+    }
+
+    private void updateTextWindowSummary() {
+        if (tvTextWindowValue != null && isAdded()) {
+            tvTextWindowValue.setText(getString(R.string.text_window_current_fmt, getCurrentTextWindowChars()));
+        }
+    }
+
+    private void showTextWindowBottomSheet() {
+        View sheetView = LayoutInflater.from(requireContext()).inflate(R.layout.bottom_sheet_text_window, null);
+        BottomSheetHelper.applyTheme(requireContext(), sheetView);
+
+        FloatingBottomSheet dialog = new FloatingBottomSheet(requireContext());
+        dialog.setContentView(sheetView);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setSoftInputMode(
+                    android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+
+        com.google.android.material.textfield.TextInputLayout tilInput =
+                sheetView.findViewById(R.id.til_text_window);
+        com.google.android.material.textfield.TextInputEditText etInput =
+                sheetView.findViewById(R.id.et_text_window_input);
+        MaterialButton btnSave = sheetView.findViewById(R.id.btn_save_text_window);
+        MaterialButton btnReset = sheetView.findViewById(R.id.btn_reset_text_window);
+        MaterialButton btnClose = sheetView.findViewById(R.id.btn_close_text_window);
+
+        int current = getCurrentTextWindowChars();
+        if (etInput != null) {
+            String curStr = String.valueOf(current);
+            etInput.setText(curStr);
+            etInput.setSelection(curStr.length());
+        }
+
+        Runnable performSave = () -> {
+            if (etInput == null) return;
+            String raw = etInput.getText() != null ? etInput.getText().toString().trim() : "";
+            try {
+                int parsed = Integer.parseInt(raw);
+                if (parsed < tn.eluea.kgpt.ui.IMSController.MIN_TEXT_WINDOW_CHARS
+                        || parsed > tn.eluea.kgpt.ui.IMSController.MAX_TEXT_WINDOW_CHARS) {
+                    if (tilInput != null) tilInput.setError(getString(R.string.text_window_range_error));
+                    return;
+                }
+                if (tilInput != null) tilInput.setError(null);
+                persistTextWindowChars(parsed);
+                Toast.makeText(requireContext(), getString(R.string.text_window_saved, parsed), Toast.LENGTH_SHORT).show();
+                dialog.dismiss();
+            } catch (NumberFormatException e) {
+                if (tilInput != null) tilInput.setError(getString(R.string.text_window_range_error));
+            }
+        };
+
+        if (btnSave != null) {
+            btnSave.setOnClickListener(v -> performSave.run());
+        }
+
+        if (etInput != null) {
+            etInput.setOnEditorActionListener((v, actionId, event) -> {
+                performSave.run();
+                return true;
+            });
+        }
+
+        if (btnReset != null) {
+            btnReset.setOnClickListener(v -> {
+                int defVal = tn.eluea.kgpt.ui.IMSController.DEFAULT_TEXT_WINDOW_CHARS;
+                if (tilInput != null) tilInput.setError(null);
+                if (etInput != null) {
+                    String defStr = String.valueOf(defVal);
+                    etInput.setText(defStr);
+                    etInput.setSelection(defStr.length());
+                }
+                persistTextWindowChars(defVal);
+                Toast.makeText(requireContext(), getString(R.string.text_window_saved, defVal), Toast.LENGTH_SHORT).show();
+            });
+        }
+
+        if (btnClose != null) {
+            btnClose.setOnClickListener(v -> dialog.dismiss());
+        }
+
+        dialog.show();
     }
 
     private void showLoggingWarningBottomSheet() {
@@ -753,32 +1030,23 @@ public class SettingsFragment extends Fragment {
         tvVersion.setBackground(versionBg);
         tvVersion.setTextColor(colorOnPrimaryContainer);
 
-        // Add changelog entries
+        // Add changelog entries (concise classic format)
         LinearLayout changelogContent = sheetView.findViewById(R.id.changelog_content);
 
-        // Version 4.1.5 Changes
-        addChangelogEntry(changelogContent, getString(R.string.tag_fixed),
-                getString(R.string.changelog_4_1_5_item1),
+        addChangelogEntry(changelogContent, getString(R.string.tag_add),
+                getString(R.string.changelog_4_2_0_item1),
+                colorPrimary, colorOnPrimary);
+
+        addChangelogEntry(changelogContent, getString(R.string.tag_add),
+                getString(R.string.changelog_4_2_0_item2),
                 colorPrimary, colorOnPrimary);
 
         addChangelogEntry(changelogContent, getString(R.string.tag_improved),
-                getString(R.string.changelog_4_1_5_item2),
-                colorPrimary, colorOnPrimary);
-
-        addChangelogEntry(changelogContent, getString(R.string.tag_fixed),
-                getString(R.string.changelog_4_1_5_item3),
+                getString(R.string.changelog_4_2_0_item3),
                 colorPrimary, colorOnPrimary);
 
         addChangelogEntry(changelogContent, getString(R.string.tag_improved),
-                getString(R.string.changelog_4_1_5_item4),
-                colorPrimary, colorOnPrimary);
-
-        addChangelogEntry(changelogContent, getString(R.string.tag_improved),
-                getString(R.string.changelog_4_1_5_item5),
-                colorPrimary, colorOnPrimary);
-
-        addChangelogEntry(changelogContent, getString(R.string.tag_fixed),
-                getString(R.string.changelog_4_1_5_item6),
+                getString(R.string.changelog_4_2_0_item4),
                 colorPrimary, colorOnPrimary);
 
         MaterialButton btnClose = sheetView.findViewById(R.id.btn_close);
@@ -796,10 +1064,10 @@ public class SettingsFragment extends Fragment {
         tvTag.setText(tag);
         tvText.setText(text);
 
-        // Set dynamic background
+        // Pill-rounded dynamic tag badge
         android.graphics.drawable.GradientDrawable tagBg = new android.graphics.drawable.GradientDrawable();
         tagBg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-        tagBg.setCornerRadius(dpToPx(4)); // 4dp
+        tagBg.setCornerRadius(getResources().getDimensionPixelSize(R.dimen.radius_chip_tag));
         tagBg.setColor(bgColor);
 
         tvTag.setBackground(tagBg);

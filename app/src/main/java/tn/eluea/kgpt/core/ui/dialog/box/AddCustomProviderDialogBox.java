@@ -126,13 +126,13 @@ public class AddCustomProviderDialogBox extends DialogBox {
         LinearLayout tabContentModelsAuth = sheetView.findViewById(R.id.tab_content_models_auth);
         LinearLayout tabContentAdvancedTest = sheetView.findViewById(R.id.tab_content_advanced_test);
 
+        tn.eluea.kgpt.util.MotionBlurTransitionHelper.attachToTabLayout(tabLayout);
         tabLayout.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {
             @Override public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) {
                 int pos = tab.getPosition();
-                tn.eluea.kgpt.util.TransitionHelper.beginTransition(bottomSheetContainer, tn.eluea.kgpt.util.TransitionHelper.DURATION_NORMAL);
-                tabContentServer.setVisibility(pos == 0 ? View.VISIBLE : View.GONE);
-                tabContentModelsAuth.setVisibility(pos == 1 ? View.VISIBLE : View.GONE);
-                tabContentAdvancedTest.setVisibility(pos == 2 ? View.VISIBLE : View.GONE);
+                tn.eluea.kgpt.util.MotionBlurTransitionHelper.switchTabPanels(
+                        bottomSheetContainer, pos,
+                        tabContentServer, tabContentModelsAuth, tabContentAdvancedTest);
             }
             @Override public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab tab) {}
             @Override public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab tab) {}

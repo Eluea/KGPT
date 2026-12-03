@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 
 <!--
   ~ Copyright (c) 2025 Amr Aldeeb @Eluea
@@ -24,19 +24,9 @@
         android:paddingHorizontal="20dp"
         android:paddingTop="24dp">
 
-        <ImageView
-            android:id="@+id/btn_back"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="8dp"
-            android:src="@drawable/ic_arrow_left"
-            app:tint="?attr/colorOnSurface" />
-
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -91,7 +81,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 app:cardBackgroundColor="?attr/colorSurfaceContainer"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="@dimen/radius_card_section"
                 app:cardElevation="0dp">
 
                 <LinearLayout
@@ -155,7 +145,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 app:cardBackgroundColor="?attr/colorSecondaryContainer"
-                app:cardCornerRadius="12dp"
+                app:cardCornerRadius="@dimen/radius_card_section"
                 app:cardElevation="0dp"
                 app:strokeColor="#00000000"
                 app:strokeWidth="0dp">
@@ -240,7 +230,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     app:cardBackgroundColor="?attr/colorSurfaceContainer"
-                    app:cardCornerRadius="16dp"
+                    app:cardCornerRadius="@dimen/radius_card_section"
                     app:cardElevation="0dp">
 
                     <LinearLayout

@@ -32,6 +32,7 @@
         android:layout_width="80dp"
         android:layout_height="80dp"
         android:layout_gravity="center"
+        android:tag="glow_error"
         android:background="@drawable/bg_icon_glow_error">
 
         <com.airbnb.lottie.LottieAnimationView
@@ -63,6 +64,7 @@
         android:layout_gravity="center"
         android:layout_marginTop="12dp"
         android:background="@drawable/bg_chip_dark"
+        android:backgroundTint="?attr/colorErrorContainer"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:visibility="gone">
@@ -71,7 +73,7 @@
             android:layout_width="18dp"
             android:layout_height="18dp"
             android:src="@drawable/ic_trash_filled"
-            app:tint="?attr/colorOnError" />
+            app:tint="?attr/colorOnErrorContainer" />
 
         <TextView
             android:id="@+id/tv_chip_text"
@@ -79,7 +81,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:text="@string/item_name_placeholder"
-            android:textColor="?attr/colorOnError"
+            android:textColor="?attr/colorOnErrorContainer"
             android:textSize="14sp" />
     </LinearLayout>
 
@@ -100,6 +102,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="28dp"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <com.google.android.material.button.MaterialButton
@@ -109,11 +113,19 @@
             android:layout_height="56dp"
             android:layout_marginEnd="8dp"
             android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:maxLines="1"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:singleLine="true"
             android:text="@string/btn_cancel"
             android:textAllCaps="false"
             android:textColor="?attr/colorOnSurface"
-            android:textSize="16sp"
-            app:cornerRadius="14dp"
+            android:textSize="15sp"
+            app:cornerRadius="@dimen/radius_btn_in_sheet"
             app:strokeWidth="0dp"
             app:backgroundTint="?attr/colorSurfaceContainerHigh" />
 
@@ -123,12 +135,20 @@
             android:layout_height="56dp"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:maxLines="1"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:singleLine="true"
             android:text="@string/action_delete"
             android:textAllCaps="false"
             android:textColor="?attr/colorOnError"
-            android:textSize="16sp"
+            android:textSize="15sp"
             app:backgroundTint="?attr/colorError"
-            app:cornerRadius="14dp"
+            app:cornerRadius="@dimen/radius_btn_in_sheet"
             app:icon="@drawable/ic_trash_filled"
             app:iconGravity="textStart"
             app:iconPadding="8dp"

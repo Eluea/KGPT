@@ -184,7 +184,7 @@
                 android:layout_height="match_parent"
                 android:text="@string/btn_load_more_results"
                 android:textSize="12sp"
-                app:cornerRadius="12dp"
+                app:cornerRadius="@dimen/radius_btn_in_sheet"
                 app:icon="@drawable/ic_expand_more"
                 app:iconGravity="textStart"
                 app:iconSize="16dp" />

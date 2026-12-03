@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Amr Aldeeb @Eluea
+ * Copyright (c) 2025-2026 Amr Aldeeb @Eluea
  * GitHub: https://github.com/Eluea
  * Telegram: https://t.me/Eluea
  *
@@ -7,28 +7,27 @@
  */
 package tn.eluea.kgpt.llm.publisher;
 
+import android.util.Log;
+
 import org.reactivestreams.Publisher;
 import org.reactivestreams.Subscriber;
 import org.reactivestreams.Subscription;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.util.ArrayList;
-import java.util.List;
-import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
-
-import android.util.Log;
 
 import tn.eluea.kgpt.llm.service.InternetRequestListener;
 
 public class InternetRequestPublisher implements
         Publisher<String>, InternetRequestListener {
     private static final String TAG = "KGPT_InternetPub";
-    private static final long RESPONSE_TIMEOUT_MS = 60_000;
+    private static final long RESPONSE_TIMEOUT_MS = 60_000L;
 
     private final AtomicInteger mStatusCode = new AtomicInteger(-1);
     private final AtomicReference<Throwable> mFatalError = new AtomicReference<>(null);
@@ -54,9 +53,6 @@ public class InternetRequestPublisher implements
                     return;
                 }
 
-                // Bounded wait: never block forever if the remote side dies
-                // without replying (previously this waited indefinitely and
-                // starved the caller's worker threads).
                 long deadline = System.currentTimeMillis() + RESPONSE_TIMEOUT_MS;
                 synchronized (mLock) {
                     while (mStatusCode.get() == -1 && mFatalError.get() == null && !mCancelled) {
@@ -67,7 +63,7 @@ public class InternetRequestPublisher implements
                             return;
                         }
                         try {
-                            mLock.wait(Math.min(remaining, 5_000));
+                            mLock.wait(Math.min(remaining, 5_000L));
                         } catch (InterruptedException e) {
                             Thread.currentThread().interrupt();
                             break;
@@ -83,17 +79,18 @@ public class InternetRequestPublisher implements
                     }
                 }
 
-                Log.d(TAG, "Received status code " + mStatusCode);
+                int code = mStatusCode.get();
+                Log.d(TAG, "Received status code " + code);
                 boolean hasError = false;
-                try {
-                    BufferedReader reader = new BufferedReader(new InputStreamReader(mInputStream));
-                    if (mStatusCode.get() == 200) {
+                InputStream stream = mInputStream != null
+                        ? mInputStream
+                        : new ByteArrayInputStream(new byte[0]);
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                    if (code >= 200 && code < 300) {
                         mOnStatusCodeSuccess.callback(subscriber, reader);
                     } else {
                         mOnStatusCodeError.callback(subscriber, reader);
                     }
-                    reader.close();
-                    mInputStream.close();
                 } catch (Throwable t) {
                     Log.e(TAG, "Error", t);
                     hasError = true;
@@ -125,7 +122,6 @@ public class InternetRequestPublisher implements
 
     @Override
     public void onRequestComplete() {
-
     }
 
     @Override

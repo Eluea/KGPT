@@ -19,9 +19,12 @@
  */
 package tn.eluea.kgpt.features.websearch;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
@@ -32,6 +35,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.animation.PathInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
@@ -50,9 +54,14 @@ import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.OneShotPreDrawListener;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+
+import com.google.android.material.color.MaterialColors;
 
 import tn.eluea.kgpt.BuildConfig;
 import tn.eluea.kgpt.R;
@@ -89,10 +98,24 @@ public class WebSearchActivity extends AppCompatActivity {
     private int screenHeight;
     private int statusBarHeight = 0;
     private int navBarHeight = 0;
+    private int leftInset = 0;
+    private int rightInset = 0;
+    private boolean isFinishingWithAnim = false;
+    private boolean hasUserDragged = false;
+
+    private static final long SHEET_OPEN_DURATION_MS = 280L;
+    private static final long SHEET_CLOSE_DURATION_MS = 210L;
+
+    @Override
+    protected void attachBaseContext(android.content.Context newBase) {
+        super.attachBaseContext(tn.eluea.kgpt.util.LocaleHelper.onAttach(newBase));
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        overridePendingTransition(0, 0);
+        tn.eluea.kgpt.util.MaterialYouManager.getInstance(this).applyTheme(this);
         super.onCreate(savedInstanceState);
 
         Log.d(TAG, "onCreate started");
@@ -103,22 +126,9 @@ public class WebSearchActivity extends AppCompatActivity {
 
         setContentView(R.layout.activity_web_search);
 
-        // Apply Blur if enabled — but never window-level blur-behind here:
-        // FLAG_BLUR_BEHIND breaks the WebView render surface composition on
-        // page navigation and produces blank white content. Dim/tint only.
-        tn.eluea.kgpt.ui.main.BottomSheetHelper.applyBlurToWindow(getWindow(), this, false);
-
-        // Fix status bar icons visibility (force white icons for dark background)
-        WindowInsetsControllerCompat windowInsetsController = WindowCompat.getInsetsController(getWindow(),
-                getWindow().getDecorView());
-        windowInsetsController.setAppearanceLightStatusBars(false);
-
-        // Edge-to-Edge: Transparent System Bars
-        getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
-        getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            getWindow().setNavigationBarContrastEnforced(false);
-        }
+        // Edge-to-edge without black/cutout bars or window-level dim/blur-behind
+        // (FLAG_BLUR_BEHIND breaks WebView render composition; dimBackground handles dim smoothly).
+        tn.eluea.kgpt.ui.main.BottomSheetHelper.applyBlurToWindow(getWindow(), this, false, false);
 
         screenHeight = getResources().getDisplayMetrics().heightPixels;
 
@@ -254,6 +264,10 @@ public class WebSearchActivity extends AppCompatActivity {
             if (host.contains("google.com")) {
                 return uri.getQueryParameter("q");
             }
+            // Copilot (Bing Chat) must be checked BEFORE generic Bing search
+            if (host.contains("bing.com") && url.contains("showconv=1")) {
+                return uri.getQueryParameter("q");
+            }
             // Bing
             if (host.contains("bing.com")) {
                 return uri.getQueryParameter("q");
@@ -292,10 +306,6 @@ public class WebSearchActivity extends AppCompatActivity {
             if (host.contains("you.com")) {
                 return uri.getQueryParameter("q");
             }
-            // Copilot (Bing)
-            if (host.contains("bing.com") && url.contains("showconv=1")) {
-                return uri.getQueryParameter("q");
-            }
             // Blackbox AI
             if (host.contains("blackbox.ai")) {
                 return uri.getQueryParameter("q");
@@ -313,6 +323,7 @@ public class WebSearchActivity extends AppCompatActivity {
         urlEditContainer = findViewById(R.id.url_edit_container);
         ImageView btnClose = findViewById(R.id.btn_close);
         ImageView btnOpenBrowser = findViewById(R.id.btn_open_browser);
+        ImageView btnSwitchEngine = findViewById(R.id.btn_switch_engine);
         progressBar = findViewById(R.id.progress_bar);
         webView = findViewById(R.id.web_view);
         dimBackground = findViewById(R.id.dim_background);
@@ -320,11 +331,15 @@ public class WebSearchActivity extends AppCompatActivity {
         handleBar = findViewById(R.id.handle_bar);
         fullscreenTopSpacer = findViewById(R.id.fullscreen_top_spacer);
 
-        // Hide handle bar and spacer as requested
+        // Keep handle bar visible as a clear drag affordance
         if (handleBar != null)
-            handleBar.setVisibility(View.GONE);
+            handleBar.setVisibility(View.VISIBLE);
         if (fullscreenTopSpacer != null)
             fullscreenTopSpacer.setVisibility(View.GONE);
+
+        if (btnSwitchEngine != null) {
+            btnSwitchEngine.setOnClickListener(v -> showEngineSwitcherSheet());
+        }
 
         btnClose.setOnClickListener(v -> finish());
 
@@ -341,25 +356,126 @@ public class WebSearchActivity extends AppCompatActivity {
             // Consume click
         });
 
-        // Handle edge-to-edge insets
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(bottomSheetContainer, (v, windowInsets) -> {
-            androidx.core.graphics.Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-            statusBarHeight = insets.top;
-            navBarHeight = insets.bottom;
+        // Handle full edge-to-edge system bar, cutout, and IME insets cleanly without top/bottom bars
+        View decorRoot = findViewById(android.R.id.content);
+        ViewCompat.setOnApplyWindowInsetsListener(decorRoot != null ? decorRoot : bottomSheetContainer, (v, windowInsets) -> {
+            Insets bars = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            statusBarHeight = bars.top;
+            leftInset = bars.left;
+            rightInset = bars.right;
+            navBarHeight = Math.max(bars.bottom, ime.bottom);
+
+            if (!isFullscreen && !hasUserDragged
+                    && bottomSheetContainer.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams lp =
+                        (ViewGroup.MarginLayoutParams) bottomSheetContainer.getLayoutParams();
+                int safeTopMargin = Math.max(dpToPx(80), statusBarHeight + dpToPx(20));
+                if (lp.topMargin != safeTopMargin) {
+                    lp.topMargin = safeTopMargin;
+                    bottomSheetContainer.setLayoutParams(lp);
+                }
+            }
             applyPadding();
-            return windowInsets;
+            return WindowInsetsCompat.CONSUMED;
         });
+
+        playEnterAnimation();
+    }
+
+    private void playEnterAnimation() {
+        if (bottomSheetContainer == null) return;
+        if (tn.eluea.kgpt.util.MotionSystem.shouldReduceMotion(this)) {
+            if (dimBackground != null) dimBackground.setAlpha(0.5f);
+            bottomSheetContainer.setAlpha(1f);
+            bottomSheetContainer.setTranslationY(0f);
+            bottomSheetContainer.setScaleX(1f);
+            bottomSheetContainer.setScaleY(1f);
+            bottomSheetContainer.setRotationX(0f);
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        bottomSheetContainer.setCameraDistance(1300f * density);
+        if (dimBackground != null) {
+            dimBackground.setAlpha(0f);
+            dimBackground.animate()
+                    .alpha(0.5f)
+                    .setDuration(220L)
+                    .setInterpolator(tn.eluea.kgpt.util.MotionSystem.M3_STANDARD_DECEL)
+                    .start();
+        }
+        bottomSheetContainer.setAlpha(0f);
+        OneShotPreDrawListener.add(bottomSheetContainer, () -> {
+            if (isFinishing() || isFinishingWithAnim) return;
+            int h = Math.max(bottomSheetContainer.getHeight(), dpToPx(420));
+            bottomSheetContainer.setPivotX(bottomSheetContainer.getWidth() * 0.5f);
+            bottomSheetContainer.setPivotY(h);
+            bottomSheetContainer.setTranslationY(dpToPx(72));
+            bottomSheetContainer.setScaleX(0.94f);
+            bottomSheetContainer.setScaleY(0.94f);
+            bottomSheetContainer.setRotationX(6f);
+            bottomSheetContainer.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .rotationX(0f)
+                    .setDuration(SHEET_OPEN_DURATION_MS)
+                    .setInterpolator(tn.eluea.kgpt.util.MotionSystem.M3_EMPHASIZED_DECEL)
+                    .start();
+        });
+    }
+
+    @Override
+    public void finish() {
+        if (isFinishingWithAnim
+                || bottomSheetContainer == null
+                || !bottomSheetContainer.isAttachedToWindow()
+                || tn.eluea.kgpt.util.MotionSystem.shouldReduceMotion(this)) {
+            super.finish();
+            overridePendingTransition(0, 0);
+            return;
+        }
+        isFinishingWithAnim = true;
+        if (dimBackground != null) {
+            dimBackground.animate().cancel();
+            dimBackground.animate()
+                    .alpha(0f)
+                    .setDuration(SHEET_CLOSE_DURATION_MS)
+                    .setInterpolator(tn.eluea.kgpt.util.MotionSystem.M3_STANDARD)
+                    .start();
+        }
+        int h = Math.max(bottomSheetContainer.getHeight(), dpToPx(420));
+        bottomSheetContainer.animate().cancel();
+        bottomSheetContainer.setPivotX(bottomSheetContainer.getWidth() * 0.5f);
+        bottomSheetContainer.setPivotY(h);
+        bottomSheetContainer.animate()
+                .alpha(0f)
+                .translationY(dpToPx(64))
+                .scaleX(0.94f)
+                .scaleY(0.94f)
+                .rotationX(-6f)
+                .setDuration(SHEET_CLOSE_DURATION_MS)
+                .setInterpolator(tn.eluea.kgpt.util.MotionSystem.M3_EMPHASIZED_ACCEL)
+                .setListener(new AnimatorListenerAdapter() {
+                    @Override
+                    public void onAnimationEnd(Animator animation) {
+                        WebSearchActivity.super.finish();
+                        overridePendingTransition(0, 0);
+                    }
+                })
+                .start();
     }
 
     private void applyPadding() {
         if (bottomSheetContainer == null)
             return;
 
-        // Removed extra padding completely for minimal clearance as requested
         int topPadding = isFullscreen ? statusBarHeight : 0;
-        bottomSheetContainer.setPadding(bottomSheetContainer.getPaddingLeft(),
+        bottomSheetContainer.setPadding(leftInset,
                 topPadding,
-                bottomSheetContainer.getPaddingRight(),
+                rightInset,
                 navBarHeight);
     }
 
@@ -417,81 +533,153 @@ public class WebSearchActivity extends AppCompatActivity {
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private void setupDragBehavior() {
-        // We attach the drag listener to the URL display container directly.
-        // We implement simple logic to distinguish Click (edit) vs Drag (move).
+        urlDisplayContainer.setOnClickListener(v -> startUrlEdit());
 
-        urlDisplayContainer.setOnTouchListener(new View.OnTouchListener() {
-            private float startY;
+        View dragTarget = findViewById(R.id.drag_handle_area);
+        if (dragTarget == null) dragTarget = urlDisplayContainer;
+
+        View.OnTouchListener dragListener = new View.OnTouchListener() {
             private float startRawY;
-            private int startMargin;
+            private float initialTy;
+            private int safeTopMargin;
             private boolean isDragging = false;
-            private static final int TOUCH_SLOP = 20; // px
+            private static final int TOUCH_SLOP = 20;
             private long startTime;
 
             @Override
             public boolean onTouch(View v, MotionEvent event) {
-                switch (event.getAction()) {
+                switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
+                        bottomSheetContainer.animate().cancel();
                         startRawY = event.getRawY();
-                        // Also track relative Y if needed, but RawY is better for screen drag
-                        ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) bottomSheetContainer
-                                .getLayoutParams();
-                        startMargin = params.topMargin;
+                        initialTy = bottomSheetContainer.getTranslationY();
+                        safeTopMargin = Math.max(dpToPx(80), statusBarHeight + dpToPx(20));
                         isDragging = false;
                         startTime = System.currentTimeMillis();
                         return true;
 
                     case MotionEvent.ACTION_MOVE:
                         float deltaY = event.getRawY() - startRawY;
-
                         if (!isDragging && Math.abs(deltaY) > TOUCH_SLOP) {
                             isDragging = true;
+                            hasUserDragged = true;
                         }
-
                         if (isDragging) {
-                            int newMargin = (int) (startMargin + deltaY);
-                            int minMargin = 0;
-                            int maxMargin = screenHeight - dpToPx(MIN_SHEET_HEIGHT_DP);
-                            newMargin = Math.max(minMargin, Math.min(maxMargin, newMargin));
-
-                            ViewGroup.MarginLayoutParams layoutParams = (ViewGroup.MarginLayoutParams) bottomSheetContainer
-                                    .getLayoutParams();
-                            layoutParams.topMargin = newMargin;
-                            bottomSheetContainer.setLayoutParams(layoutParams);
-
-                            updateFullscreenState(newMargin);
-                        }
-                        return true;
-
-                    case MotionEvent.ACTION_UP:
-                        long duration = System.currentTimeMillis() - startTime;
-                        if (!isDragging && duration < 500) {
-                            // It was a tap! Trigger edit mode.
-                            startUrlEdit();
-                        } else {
-                            // Finish drag
-                            ViewGroup.MarginLayoutParams finalParams = (ViewGroup.MarginLayoutParams) bottomSheetContainer
-                                    .getLayoutParams();
-                            int currentMargin = finalParams.topMargin;
-
-                            if (currentMargin < dpToPx(FULLSCREEN_THRESHOLD_DP)) {
-                                animateToFullscreen();
-                            } else if (currentMargin > screenHeight - dpToPx(MIN_SHEET_HEIGHT_DP + 50)) {
-                                finish();
+                            float minTy = isFullscreen ? 0f : -safeTopMargin;
+                            float nextTy = Math.max(minTy, Math.min(screenHeight - dpToPx(MIN_SHEET_HEIGHT_DP), initialTy + deltaY));
+                            bottomSheetContainer.setTranslationY(nextTy);
+                            if (dimBackground != null && !isFullscreen) {
+                                float alpha = Math.max(0.1f, Math.min(0.5f, 0.5f * (1f - Math.max(0f, nextTy) / (screenHeight * 0.7f))));
+                                dimBackground.setAlpha(alpha);
                             }
                         }
                         return true;
 
+                    case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
+                        long duration = System.currentTimeMillis() - startTime;
+                        if (!isDragging && duration < 500) {
+                            v.performClick();
+                            return true;
+                        }
+                        float ty = bottomSheetContainer.getTranslationY();
+                        if (!isFullscreen && ty < -dpToPx(48)) {
+                            animateToFullscreen();
+                        } else if (isFullscreen && ty > dpToPx(90)) {
+                            collapseFromFullscreen();
+                        } else if (ty > dpToPx(130)) {
+                            finish();
+                        } else {
+                            bottomSheetContainer.animate()
+                                    .translationY(0f)
+                                    .setDuration(200L)
+                                    .setInterpolator(tn.eluea.kgpt.util.MotionSystem.M3_EMPHASIZED_DECEL)
+                                    .start();
+                            if (dimBackground != null && !isFullscreen) {
+                                dimBackground.animate().alpha(0.5f).setDuration(200L).start();
+                            }
+                        }
                         return true;
                 }
                 return false;
             }
-        });
+        };
 
-        // Remove the standard click listener since we handle it in onTouch
-        urlDisplayContainer.setOnClickListener(null);
+        urlDisplayContainer.setOnTouchListener(dragListener);
+        if (handleBar != null) {
+            handleBar.setOnTouchListener(dragListener);
+        }
+    }
+
+    private void showEngineSwitcherSheet() {
+        final String[][] engines = new String[][] {
+                { "duckduckgo", "DuckDuckGo" },
+                { "google", "Google" },
+                { "google_ai", "Google AI Mode" },
+                { "bing", "Bing" },
+                { "brave", "Brave Search" },
+                { "ecosia", "Ecosia" },
+                { "yahoo", "Yahoo" },
+                { "yandex", "Yandex" },
+                { "qwant", "Qwant" },
+                { "startpage", "StartPage" },
+                { "perplexity", "Perplexity AI" },
+                { "you", "You.com" },
+                { "copilot", "Copilot" },
+                { "blackbox", "Blackbox AI" }
+        };
+        tn.eluea.kgpt.ui.main.FloatingBottomSheet sheet = new tn.eluea.kgpt.ui.main.FloatingBottomSheet(this);
+        View sheetView = getLayoutInflater().inflate(R.layout.bottom_sheet_search_engine, null);
+        tn.eluea.kgpt.ui.main.BottomSheetHelper.applyTheme(this, sheetView);
+        sheet.setContentView(sheetView);
+
+        LinearLayout optionsContainer = sheetView.findViewById(R.id.options_container);
+        if (optionsContainer != null) {
+            for (String[] engine : engines) {
+                View optionView = getLayoutInflater().inflate(R.layout.item_search_engine_option, optionsContainer, false);
+                TextView tvName = optionView.findViewById(R.id.tv_option_name);
+                View checkMark = optionView.findViewById(R.id.check_mark);
+                View container = optionView.findViewById(R.id.option_container);
+                if (tvName != null) tvName.setText(engine[1]);
+                if (checkMark != null) checkMark.setVisibility(engine[0].equals(searchEngine) ? View.VISIBLE : View.INVISIBLE);
+                if (engine[0].equals(searchEngine) && container != null) {
+                    container.setBackgroundResource(R.drawable.bg_search_option_selected);
+                }
+                optionView.setOnClickListener(v -> {
+                    searchEngine = engine[0];
+                    if (tn.eluea.kgpt.SPManager.isReady()) {
+                        tn.eluea.kgpt.SPManager.getInstance().setSearchEngine(searchEngine);
+                    }
+                    String q = extractSearchQuery(currentUrl);
+                    if (q != null && !q.isEmpty()) {
+                        currentUrl = buildSearchUrl(searchEngine, q);
+                        tvUrl.setText(currentUrl);
+                        webView.loadUrl(currentUrl);
+                    }
+                    sheet.dismiss();
+                });
+                optionsContainer.addView(optionView);
+            }
+        }
+        sheet.show();
+    }
+
+    private void collapseFromFullscreen() {
+        isFullscreen = false;
+        int safeTopMargin = Math.max(dpToPx(80), statusBarHeight + dpToPx(20));
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) bottomSheetContainer.getLayoutParams();
+        lp.topMargin = safeTopMargin;
+        bottomSheetContainer.setLayoutParams(lp);
+        int containerColor = MaterialColors.getColor(bottomSheetContainer,
+                com.google.android.material.R.attr.colorSurfaceContainer,
+                ContextCompat.getColor(this, R.color.surface_color));
+        bottomSheetContainer.setBackgroundResource(R.drawable.bg_bottom_sheet);
+        bottomSheetContainer.setBackgroundTintList(ColorStateList.valueOf(containerColor));
+        applyPadding();
+        bottomSheetContainer.setTranslationY(0f);
+        if (dimBackground != null) dimBackground.setAlpha(0.5f);
     }
 
     private void startUrlEdit() {
@@ -516,31 +704,40 @@ public class WebSearchActivity extends AppCompatActivity {
 
             // Keep the same background style, just remove rounded corners in fullscreen
             if (isFullscreen) {
-                bottomSheetContainer.setBackgroundColor(
+                int surface = MaterialColors.getColor(bottomSheetContainer,
+                        com.google.android.material.R.attr.colorSurface,
                         ContextCompat.getColor(this, R.color.surface_color));
+                bottomSheetContainer.setBackgroundTintList(null);
+                bottomSheetContainer.setBackgroundColor(surface);
                 applyPadding();
             } else {
+                int container = MaterialColors.getColor(bottomSheetContainer,
+                        com.google.android.material.R.attr.colorSurfaceContainer,
+                        ContextCompat.getColor(this, R.color.surface_color));
                 bottomSheetContainer.setBackgroundResource(R.drawable.bg_bottom_sheet);
+                bottomSheetContainer.setBackgroundTintList(ColorStateList.valueOf(container));
                 applyPadding();
             }
         }
     }
 
     private void animateToFullscreen() {
-        ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) bottomSheetContainer.getLayoutParams();
-        int startMargin = params.topMargin;
-
-        ValueAnimator animator = ValueAnimator.ofInt(startMargin, 0);
-        animator.setDuration(200);
-        animator.addUpdateListener(animation -> {
-            int value = (int) animation.getAnimatedValue();
-            ViewGroup.MarginLayoutParams layoutParams = (ViewGroup.MarginLayoutParams) bottomSheetContainer
-                    .getLayoutParams();
-            layoutParams.topMargin = value;
-            bottomSheetContainer.setLayoutParams(layoutParams);
-            updateFullscreenState(value);
-        });
-        animator.start();
+        isFullscreen = true;
+        ViewGroup.MarginLayoutParams layoutParams = (ViewGroup.MarginLayoutParams) bottomSheetContainer.getLayoutParams();
+        layoutParams.topMargin = 0;
+        bottomSheetContainer.setLayoutParams(layoutParams);
+        int surface = MaterialColors.getColor(bottomSheetContainer,
+                com.google.android.material.R.attr.colorSurface,
+                ContextCompat.getColor(this, R.color.surface_color));
+        bottomSheetContainer.setBackgroundTintList(null);
+        bottomSheetContainer.setBackgroundColor(surface);
+        applyPadding();
+        if (dimBackground != null) dimBackground.setAlpha(0f);
+        bottomSheetContainer.animate()
+                .translationY(0f)
+                .setDuration(200L)
+                .setInterpolator(tn.eluea.kgpt.util.MotionSystem.M3_EMPHASIZED_DECEL)
+                .start();
     }
 
     private int dpToPx(int dp) {

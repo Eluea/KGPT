@@ -46,6 +46,10 @@ public class WorldReadablePrefs {
         if (sPrefs != null) {
             return sPrefs;
         }
+        if (context == null || !tn.eluea.kgpt.util.SafePrefs.isUserUnlocked(context)) {
+            Log.w(TAG, "Device is locked (Direct Boot), deferring WorldReadablePrefs creation");
+            return null;
+        }
 
         try {
             // Use MODE_WORLD_READABLE - LSPosed hooks this to make it work
@@ -54,7 +58,10 @@ public class WorldReadablePrefs {
         } catch (SecurityException e) {
             // Fallback if not running under LSPosed or feature not enabled
             Log.w(TAG, "MODE_WORLD_READABLE not available, using MODE_PRIVATE", e);
-            sPrefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+            sPrefs = tn.eluea.kgpt.util.SafePrefs.get(context, PREF_NAME);
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to access SharedPreferences in WorldReadablePrefs", e);
+            return null;
         }
 
         return sPrefs;

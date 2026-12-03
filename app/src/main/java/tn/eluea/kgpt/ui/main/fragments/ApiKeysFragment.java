@@ -65,8 +65,8 @@ public class ApiKeysFragment extends Fragment implements AdditionalApiKeysAdapte
     private static final String PREF_THEME = "theme_mode";
 
     private TextInputEditText etGeminiKey;
-    private ImageView ivGeminiStatus;
-    private MaterialButton btnSaveGemini, btnGetGeminiKey, btnAddKey;
+    private ImageView ivGeminiStatus, btnDeleteGemini;
+    private MaterialButton btnSaveGemini, btnTestGemini, btnGetGeminiKey, btnAddKey;
     private RecyclerView rvAdditionalKeys;
     private View rootView;
 
@@ -103,17 +103,13 @@ public class ApiKeysFragment extends Fragment implements AdditionalApiKeysAdapte
             Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
             Insets systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
 
-            // Calculate base padding in pixels (110dp)
-            float density = view.getContext().getResources().getDisplayMetrics().density;
-            int basePaddingPx = (int) (110 * density);
-
-            // Add padding at bottom when keyboard is visible
-            // We use max of IME and system bars to ensure we cover navigation bar
-            // and add the base padding (dock space) on top of that.
+            float density = v.getResources().getDisplayMetrics().density;
+            boolean imeOpen = imeInsets.bottom > systemBars.bottom + Math.round(48 * density);
+            int basePaddingPx = Math.round((imeOpen ? 32 : 110) * density);
             int bottomInset = Math.max(imeInsets.bottom, systemBars.bottom);
 
             // Find the scroll view content and update its padding
-            if (v instanceof NestedScrollView) {
+            if (v instanceof NestedScrollView && ((NestedScrollView) v).getChildCount() > 0) {
                 View content = ((NestedScrollView) v).getChildAt(0);
                 if (content != null) {
                     content.setPadding(
@@ -126,15 +122,25 @@ public class ApiKeysFragment extends Fragment implements AdditionalApiKeysAdapte
 
             return windowInsets;
         });
+        ViewCompat.requestApplyInsets(view);
     }
 
     private void initViews(View view) {
         etGeminiKey = view.findViewById(R.id.et_gemini_key);
         ivGeminiStatus = view.findViewById(R.id.iv_gemini_status);
+        btnDeleteGemini = view.findViewById(R.id.btn_delete_gemini);
         btnSaveGemini = view.findViewById(R.id.btn_save_gemini);
+        btnTestGemini = view.findViewById(R.id.btn_test_gemini);
         btnGetGeminiKey = view.findViewById(R.id.btn_get_gemini_key);
         btnAddKey = view.findViewById(R.id.btn_add_key);
         rvAdditionalKeys = view.findViewById(R.id.rv_additional_keys);
+
+        View standaloneHeader = view.findViewById(R.id.standalone_header);
+        if (getParentFragment() == null) {
+            if (standaloneHeader != null) standaloneHeader.setVisibility(View.VISIBLE);
+        } else {
+            if (standaloneHeader != null) standaloneHeader.setVisibility(View.GONE);
+        }
     }
 
     private void applyAmoledIfNeeded() {
@@ -175,14 +181,131 @@ public class ApiKeysFragment extends Fragment implements AdditionalApiKeysAdapte
             if (key != null && !key.isEmpty()) {
                 etGeminiKey.setText(key);
                 ivGeminiStatus.setVisibility(View.VISIBLE);
+                if (btnDeleteGemini != null) btnDeleteGemini.setVisibility(View.VISIBLE);
+            } else {
+                etGeminiKey.setText("");
+                ivGeminiStatus.setVisibility(View.GONE);
+                if (btnDeleteGemini != null) btnDeleteGemini.setVisibility(View.GONE);
             }
         }
     }
 
     private void setupListeners() {
         btnSaveGemini.setOnClickListener(v -> saveGeminiKey());
+        if (btnTestGemini != null) {
+            btnTestGemini.setOnClickListener(v -> testGeminiKey());
+        }
+        if (btnDeleteGemini != null) {
+            btnDeleteGemini.setOnClickListener(v -> confirmRemoveGeminiKey());
+        }
         btnGetGeminiKey.setOnClickListener(v -> openGetKeyUrl(LanguageModel.Gemini));
         btnAddKey.setOnClickListener(v -> showAddKeyBottomSheet());
+    }
+
+    private void confirmRemoveGeminiKey() {
+        if (!SPManager.isReady()) return;
+        Context ctx = requireContext();
+        androidx.appcompat.app.AlertDialog dialog = new com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                .setTitle(R.string.confirm_delete_key_title)
+                .setMessage(ctx.getString(R.string.confirm_delete_key_msg, LanguageModel.Gemini.label))
+                .setPositiveButton(R.string.delete, null)
+                .setNegativeButton(R.string.cancel, null)
+                .create();
+        BottomSheetHelper.applyBlur(dialog);
+        tn.eluea.kgpt.util.DialogMotionHelper.attach(dialog);
+        dialog.show();
+        tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
+                dialog, android.content.DialogInterface.BUTTON_POSITIVE, () -> {
+                    if (!isAdded() || !SPManager.isReady()) return;
+                    SPManager.getInstance().setApiKey(LanguageModel.Gemini, "");
+                    if (etGeminiKey != null) etGeminiKey.setText("");
+                    if (ivGeminiStatus != null) ivGeminiStatus.setVisibility(View.GONE);
+                    if (btnDeleteGemini != null) btnDeleteGemini.setVisibility(View.GONE);
+                    sendConfigBroadcast();
+                    Toast.makeText(requireContext(),
+                            getString(R.string.msg_api_key_removed_fmt, LanguageModel.Gemini.label),
+                            Toast.LENGTH_SHORT).show();
+                });
+        tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
+                dialog, android.content.DialogInterface.BUTTON_NEGATIVE, null);
+    }
+
+    private void testGeminiKey() {
+        String key = etGeminiKey != null && etGeminiKey.getText() != null
+                ? etGeminiKey.getText().toString().trim()
+                : "";
+        if (key.isEmpty()) {
+            Toast.makeText(requireContext(), R.string.msg_enter_api_key, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (btnTestGemini != null) {
+            btnTestGemini.setEnabled(false);
+        }
+        Toast.makeText(requireContext(), R.string.msg_testing_key, Toast.LENGTH_SHORT).show();
+
+        final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        new Thread(() -> {
+            java.net.HttpURLConnection conn = null;
+            boolean valid = false;
+            String errorDetail = null;
+            try {
+                String urlStr = "https://generativelanguage.googleapis.com/v1beta/models?key="
+                        + android.net.Uri.encode(key);
+                conn = (java.net.HttpURLConnection) new java.net.URL(urlStr).openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+                int code = conn.getResponseCode();
+                if (code >= 200 && code < 300) {
+                    valid = true;
+                } else {
+                    errorDetail = "HTTP " + code;
+                    try (java.io.InputStream es = conn.getErrorStream()) {
+                        if (es != null) {
+                            java.io.BufferedReader br = new java.io.BufferedReader(
+                                    new java.io.InputStreamReader(es, java.nio.charset.StandardCharsets.UTF_8));
+                            StringBuilder sb = new StringBuilder();
+                            String line;
+                            while ((line = br.readLine()) != null) {
+                                sb.append(line);
+                            }
+                            org.json.JSONObject errJson = new org.json.JSONObject(sb.toString());
+                            org.json.JSONObject errObj = errJson.optJSONObject("error");
+                            if (errObj != null && errObj.has("message")) {
+                                errorDetail = errObj.getString("message");
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            } catch (Exception e) {
+                errorDetail = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+
+            final boolean finalValid = valid;
+            final String finalError = errorDetail;
+            mainHandler.post(() -> {
+                if (!isAdded() || getContext() == null) return;
+                if (btnTestGemini != null) {
+                    btnTestGemini.setEnabled(true);
+                }
+                if (finalValid) {
+                    Toast.makeText(requireContext(), R.string.msg_key_valid, Toast.LENGTH_SHORT).show();
+                } else {
+                    String reason = (finalError != null && !finalError.isEmpty())
+                            ? finalError
+                            : getString(R.string.unknown_error);
+                    Toast.makeText(requireContext(),
+                            getString(R.string.msg_key_invalid_fmt, reason),
+                            Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
     }
 
     private void openGetKeyUrl(LanguageModel model) {
@@ -197,18 +320,30 @@ public class ApiKeysFragment extends Fragment implements AdditionalApiKeysAdapte
     private void saveGeminiKey() {
         String key = etGeminiKey.getText() != null ? etGeminiKey.getText().toString().trim() : "";
 
-        if (key.isEmpty()) {
-            Toast.makeText(requireContext(), R.string.msg_enter_api_key, Toast.LENGTH_SHORT).show();
-            return;
-        }
-
         if (!SPManager.isReady()) {
             Toast.makeText(requireContext(), R.string.msg_settings_not_available, Toast.LENGTH_SHORT).show();
             return;
         }
 
+        if (key.isEmpty()) {
+            String existingKey = SPManager.getInstance().getApiKey(LanguageModel.Gemini);
+            if (existingKey != null && !existingKey.isEmpty()) {
+                SPManager.getInstance().setApiKey(LanguageModel.Gemini, "");
+                ivGeminiStatus.setVisibility(View.GONE);
+                if (btnDeleteGemini != null) btnDeleteGemini.setVisibility(View.GONE);
+                sendConfigBroadcast();
+                Toast.makeText(requireContext(),
+                        getString(R.string.msg_api_key_removed_fmt, LanguageModel.Gemini.label),
+                        Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(requireContext(), R.string.msg_enter_api_key, Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+
         SPManager.getInstance().setApiKey(LanguageModel.Gemini, key);
         ivGeminiStatus.setVisibility(View.VISIBLE);
+        if (btnDeleteGemini != null) btnDeleteGemini.setVisibility(View.VISIBLE);
 
         // Send broadcast to sync with Xposed module
         sendConfigBroadcast();
@@ -380,7 +515,9 @@ public class ApiKeysFragment extends Fragment implements AdditionalApiKeysAdapte
         rootView = null;
         etGeminiKey = null;
         ivGeminiStatus = null;
+        btnDeleteGemini = null;
         btnSaveGemini = null;
+        btnTestGemini = null;
         btnGetGeminiKey = null;
         btnAddKey = null;
         rvAdditionalKeys = null;

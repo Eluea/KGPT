@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="tag_lottie_color_holder" type="id" />
+    <item name="tag_dialog_motion_attached" type="id" />
+    <item name="tag_dialog_dismiss_hook" type="id" />
+    <item name="tag_last_blur_step" type="id" />
+    <item name="tag_tab_animator" type="id" />
+    <item name="tag_tab_prev_layer" type="id" />
+</resources>

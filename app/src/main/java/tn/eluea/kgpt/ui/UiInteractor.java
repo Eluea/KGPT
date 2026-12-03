@@ -52,9 +52,47 @@ public class UiInteractor {
 
     public static final String EXTRA_COMMAND_INDEX = "tn.eluea.kgpt.command.INDEX";
 
+    public static final String EXTRA_INLINE_ASK_PREFIX = "tn.eluea.kgpt.command.INLINE_ASK_PREFIX";
+
     public static final String EXTRA_PATTERN_LIST = "tn.eluea.kgpt.pattern.LIST";
 
     public static final String EXTRA_OTHER_SETTINGS = "tn.eluea.kgpt.other_settings";
+
+    public static final String EXTRA_VISION_IMAGE_URI = "tn.eluea.kgpt.vision.IMAGE_URI";
+
+    /**
+     * Broadcasts a config update both implicitly (with FLAG_RECEIVER_FOREGROUND) and
+     * explicitly targeted to every enabled InputMethod package so Android 11-15
+     * background/AppsFilter rules never drop live trigger or command updates.
+     */
+    public static void sendDialogResultBroadcast(Context context, Intent baseIntent) {
+        if (context == null || baseIntent == null) return;
+        baseIntent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+        try {
+            context.sendBroadcast(baseIntent);
+        } catch (Throwable t) {
+            tn.eluea.kgpt.util.Logger.log("Broadcast send warning: " + t.getMessage());
+        }
+        try {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null && imm.getEnabledInputMethodList() != null) {
+                java.util.Set<String> sentPackages = new java.util.HashSet<>();
+                for (android.view.inputmethod.InputMethodInfo imi : imm.getEnabledInputMethodList()) {
+                    String pkg = imi.getPackageName();
+                    if (pkg != null && !pkg.isEmpty() && !pkg.equals(context.getPackageName())
+                            && sentPackages.add(pkg)) {
+                        Intent targeted = new Intent(baseIntent);
+                        targeted.setPackage(pkg);
+                        targeted.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+                        context.sendBroadcast(targeted);
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            tn.eluea.kgpt.util.Logger.log("Targeted IME broadcast warning: " + t.getMessage());
+        }
+    }
 
     private Context mContext = null;
     private ConfigInfoProvider mConfigInfoProvider = null;
@@ -117,6 +155,14 @@ public class UiInteractor {
                 boolean isPattern = false;
 
                 try {
+                    if (intent.hasExtra(EXTRA_VISION_IMAGE_URI)) {
+                        String visionUri = intent.getStringExtra(EXTRA_VISION_IMAGE_URI);
+                        if (visionUri != null && !visionUri.isEmpty()) {
+                            tn.eluea.kgpt.features.vision.GboardVisionCoordinator.getInstance()
+                                    .onGalleryImageSelectedFromDialog(visionUri);
+                        }
+                    }
+
                     if (!mConfigChangeListeners.isEmpty() && intent.getExtras() != null) {
                         for (String key : intent.getExtras().keySet()) {
                             if (key == null)
@@ -175,6 +221,19 @@ public class UiInteractor {
                                             }
                                         }
                                         isPrompt = true;
+                                    }
+                                    break;
+                                case EXTRA_INLINE_ASK_PREFIX:
+                                    String askPrefix = intent.getStringExtra(EXTRA_INLINE_ASK_PREFIX);
+                                    if (askPrefix != null && !askPrefix.trim().isEmpty()) {
+                                        String cleanedAsk = askPrefix.trim();
+                                        while (cleanedAsk.startsWith("/")) {
+                                            cleanedAsk = cleanedAsk.substring(1).trim();
+                                        }
+                                        if (!cleanedAsk.isEmpty()) {
+                                            tn.eluea.kgpt.instruction.command.InlineAskCommand.setPrefix(cleanedAsk);
+                                            isCommand = true;
+                                        }
                                     }
                                     break;
                                 case EXTRA_COMMAND_LIST:
@@ -254,13 +313,17 @@ public class UiInteractor {
             }
 
             Intent intent = new Intent(Intent.ACTION_SEND);
-            intent.setComponent(new android.content.ComponentName("tn.eluea.kgpt", "tn.eluea.kgpt.features.downloader.ui.MediaShareActivity"));
+            intent.setComponent(new android.content.ComponentName(
+                    "tn.eluea.kgpt", "tn.eluea.kgpt.features.downloader.ui.MediaShareActivity"));
             intent.setType("text/plain");
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             intent.putExtra(Intent.EXTRA_TEXT, url.trim());
             tn.eluea.kgpt.util.Logger.log("Launching media downloader for url: " + url);
             mContext.startActivity(intent);
             return true;
+        } catch (android.content.ActivityNotFoundException notInstalled) {
+            toastLong("KGPT Downloader Split is not installed (enable it in KGPT Lab)");
+            return false;
         } catch (Exception e) {
             tn.eluea.kgpt.util.Logger.log("Failed to launch media downloader: " + e.getMessage());
             return false;
@@ -286,6 +349,24 @@ public class UiInteractor {
         tn.eluea.kgpt.util.Logger.log("Launching settings");
         mContext.startActivity(getOverlayIntent(DialogType.Settings));
 
+        return true;
+    }
+
+    public boolean showVisionGalleryDialog() {
+        if (isDialogOnCooldown()) {
+            return false;
+        }
+        tn.eluea.kgpt.util.Logger.log("Launching Gboard Vision Gallery overlay");
+        mContext.startActivity(getOverlayIntent(DialogType.VisionGallery, false));
+        return true;
+    }
+
+    public boolean showVisionQuickSettingsDialog() {
+        if (isDialogOnCooldown()) {
+            return false;
+        }
+        tn.eluea.kgpt.util.Logger.log("Launching Gboard Vision Quick Settings overlay");
+        mContext.startActivity(getOverlayIntent(DialogType.VisionQuickSettings, false));
         return true;
     }
 

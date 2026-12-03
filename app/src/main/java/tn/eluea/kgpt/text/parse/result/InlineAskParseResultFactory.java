@@ -46,8 +46,8 @@ public class InlineAskParseResultFactory implements ParseResultFactory {
             }
         }
         String escapedSymbol = Pattern.quote(triggerSymbol);
-        Pattern pattern = Pattern
-                .compile("(.*)\\s*/" + Pattern.quote(commandPrefix) + "\\s+(.+)" + escapedSymbol + "$");
+        Pattern pattern = Pattern.compile(
+                "(?si)(.*)(?:(?<=^)|(?<=\\s))/(" + Pattern.quote(commandPrefix) + ")\\s+(.+?)" + escapedSymbol + "$");
         synchronized (CACHE_LOCK) {
             cachedKey = key;
             cachedPattern = pattern;
@@ -82,14 +82,9 @@ public class InlineAskParseResultFactory implements ParseResultFactory {
 
         Matcher matcher = getPattern(commandPrefix, triggerSymbol).matcher(text);
         if (matcher.find()) {
-            String preservedText = matcher.group(1);
-            String prompt = matcher.group(2);
-
-            // Find where /command starts
-            int askStart = text.lastIndexOf("/" + commandPrefix);
-            if (askStart < 0) {
-                return null;
-            }
+            String prompt = matcher.group(3);
+            int askStart = Math.max(0, matcher.start(2) - 1);
+            String preservedText = text.substring(0, askStart);
 
             // Create groups list for compatibility
             List<String> groups = List.of(
@@ -101,7 +96,7 @@ public class InlineAskParseResultFactory implements ParseResultFactory {
                     groups,
                     0, // Original indexStart (not used)
                     text.length(), // indexEnd
-                    preservedText != null ? preservedText : "",
+                    preservedText,
                     askStart // Where /ask command starts
             );
         }

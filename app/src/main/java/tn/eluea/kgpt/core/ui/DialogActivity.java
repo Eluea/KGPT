@@ -22,7 +22,13 @@ import tn.eluea.kgpt.text.parse.ParsePattern;
 public class DialogActivity extends AppCompatActivity {
 
     @Override
+    protected void attachBaseContext(android.content.Context newBase) {
+        super.attachBaseContext(tn.eluea.kgpt.util.LocaleHelper.onAttach(newBase));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
+        tn.eluea.kgpt.util.MaterialYouManager.getInstance(this).applyTheme(this);
         super.onCreate(savedInstanceState);
         
         // Apply blur to the Activity window (single blur for all dialogs)
@@ -48,7 +54,8 @@ public class DialogActivity extends AppCompatActivity {
             try {
                 config.selectedModel = LanguageModel
                         .valueOf(extras.getString(UiInteractor.EXTRA_CONFIG_SELECTED_MODEL));
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                android.util.Log.w("DialogActivity", "Invalid selected model extra: " + e.getMessage());
             }
         }
 

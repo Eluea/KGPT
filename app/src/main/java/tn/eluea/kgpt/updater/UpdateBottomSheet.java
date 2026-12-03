@@ -296,8 +296,12 @@ public class UpdateBottomSheet {
                 break;
 
             case DOWNLOADING:
-                // Begin smooth transition
-                TransitionHelper.beginTransition(rootContainer, TransitionHelper.DURATION_NORMAL);
+                // Begin smooth transition on outer sheet wrapper (avoid nested TransitionManager calls)
+                if (dialog != null) {
+                    dialog.beginSmoothResizeTransition();
+                } else {
+                    TransitionHelper.beginTransition(rootContainer, TransitionHelper.DURATION_NORMAL);
+                }
 
                 // Hide header icon and title during download
                 if (ivHeaderIcon != null)

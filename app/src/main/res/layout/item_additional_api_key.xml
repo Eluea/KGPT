@@ -13,7 +13,7 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="12dp"
     app:cardBackgroundColor="?attr/colorSurfaceContainer"
-    app:cardCornerRadius="16dp"
+    app:cardCornerRadius="@dimen/radius_card_item"
     app:cardElevation="0dp">
 
     <LinearLayout
@@ -70,7 +70,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
-                        app:cardCornerRadius="6dp"
+                        app:cardCornerRadius="@dimen/radius_chip_tag"
                         app:cardElevation="0dp"
                         app:strokeWidth="0dp">
 
@@ -99,28 +99,48 @@
 
             <ImageView
                 android:id="@+id/btn_delete"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="?selectableItemBackgroundBorderless"
-                android:padding="4dp"
+                android:contentDescription="@string/cd_delete"
+                android:padding="12dp"
                 android:src="@drawable/ic_close"
                 app:tint="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
 
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/et_api_key"
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/til_api_key"
+            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:background="@drawable/bg_input_field"
-            android:backgroundTint="?attr/colorSurfaceContainerHigh"
-            android:hint="@string/enter_api_key"
-            android:inputType="textPassword"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="14dp"
-            android:textColor="?attr/colorOnSurface"
-            android:textColorHint="?attr/colorOnSurfaceVariant"
-            android:textSize="14sp" />
+            app:boxBackgroundColor="?attr/colorSurfaceContainerHigh"
+            app:boxBackgroundMode="filled"
+            app:boxCornerRadiusBottomEnd="@dimen/radius_input_in_nested"
+            app:boxCornerRadiusBottomStart="@dimen/radius_input_in_nested"
+            app:boxCornerRadiusTopEnd="@dimen/radius_input_in_nested"
+            app:boxCornerRadiusTopStart="@dimen/radius_input_in_nested"
+            app:boxStrokeWidth="0dp"
+            app:boxStrokeWidthFocused="0dp"
+            app:endIconContentDescription="@string/cd_toggle_password"
+            app:endIconMode="password_toggle"
+            app:hintEnabled="false">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/et_api_key"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_input_field"
+                android:backgroundTint="?attr/colorSurfaceContainerHigh"
+                android:hint="@string/enter_api_key"
+                android:inputType="textPassword"
+                android:paddingStart="16dp"
+                android:paddingEnd="48dp"
+                android:paddingVertical="14dp"
+                android:textColor="?attr/colorOnSurface"
+                android:textColorHint="?attr/colorOnSurfaceVariant"
+                android:textSize="14sp" />
+        </com.google.android.material.textfield.TextInputLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -139,7 +159,7 @@
                 android:textColor="?attr/colorOnPrimary"
                 android:textSize="14sp"
                 app:backgroundTint="?attr/colorPrimary"
-                app:cornerRadius="10dp" />
+                app:cornerRadius="@dimen/radius_btn_in_item" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_get_key"
@@ -152,7 +172,7 @@
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="14sp"
                 app:backgroundTint="?attr/colorSurfaceContainerHigh"
-                app:cornerRadius="10dp"
+                app:cornerRadius="@dimen/radius_btn_in_item"
                 app:elevation="0dp" />
         </LinearLayout>
     </LinearLayout>
