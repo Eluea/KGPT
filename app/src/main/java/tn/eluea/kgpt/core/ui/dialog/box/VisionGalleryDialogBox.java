@@ -71,6 +71,8 @@ public class VisionGalleryDialogBox extends DialogBox {
         } else {
             tvEmpty.setVisibility(View.GONE);
             rv.setVisibility(View.VISIBLE);
+            VisionGalleryFragment.applyRoundedOutline(
+                    rv, themedCtx.getResources().getDimension(R.dimen.radius_card_in_sheet));
             rv.setLayoutManager(new GridLayoutManager(themedCtx, 3));
             mAdapter = new VisionGalleryAdapter(ctx, items, item -> {
                 Uri uri = VisionGalleryStore.getShareableUriForGboard(ctx, item);

@@ -22,14 +22,15 @@
         android:layout_marginBottom="16dp"
         android:background="@drawable/bg_sheet_handle" />
 
-    <!-- Frameless natural image preview without borders or box frame -->
+    <!-- Frameless rounded image preview concentric with floating sheet corners -->
     <ImageView
         android:id="@+id/iv_preview_full"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
         android:adjustViewBounds="true"
-        android:maxHeight="380dp"
-        android:scaleType="fitCenter" />
+        android:maxHeight="360dp"
+        android:scaleType="centerCrop" />
 
     <TextView
         android:id="@+id/tv_preview_prompt"

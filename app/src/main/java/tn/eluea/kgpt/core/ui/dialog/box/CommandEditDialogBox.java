@@ -158,8 +158,8 @@ public class CommandEditDialogBox extends DialogBox {
 
         btnDelete.setOnClickListener(v -> {
             String cmdPrefix = getConfig().commands.get(commandIndex).getCommandPrefix();
-            androidx.appcompat.app.AlertDialog confirmDialog = new androidx.appcompat.app.AlertDialog.Builder(
-                    themedContext, R.style.AlertDialogTheme)
+            androidx.appcompat.app.AlertDialog confirmDialog = new com.google.android.material.dialog.MaterialAlertDialogBuilder(
+                    themedContext)
                     .setTitle(R.string.title_delete_command)
                     .setMessage(themedContext.getString(R.string.confirm_delete_command_msg, cmdPrefix))
                     .setPositiveButton(R.string.action_delete, null)

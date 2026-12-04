@@ -449,6 +449,9 @@
     <string name="changelog_4_2_0_item2">AI image generation and built-in visual gallery</string>
     <string name="changelog_4_2_0_item3">Visual interface and user experience improvements</string>
     <string name="changelog_4_2_0_item4">General performance and stability enhancements</string>
+    <string name="changelog_4_2_1_item1">Minor UI and user experience refinements</string>
+    <string name="changelog_4_2_1_item2">Increased overall app stability</string>
+    <string name="changelog_4_2_1_item3">General bug fixes and smoother experience</string>
     <string name="msg_ai_no_response_error">No response received. The AI returned empty content.\nHint: You might be using an unregistered trigger/command.</string>
     <string name="hint_search_language">Search languages...</string>
     <string name="msg_theme_updated">Theme updated</string>
@@ -724,6 +727,7 @@
     <string name="split_remove_btn">Remove Downloader Permanently</string>
     <string name="split_remove_confirm_title">Remove Downloader Permanently?</string>
     <string name="split_remove_confirm_desc">This will uninstall the internal Downloader Split APK, delete all engine binaries (%1$s), disable /down triggers, and remove YouTube from LSPosed scope. Your AI keys, commands, and settings will NOT be touched.</string>
+    <string name="split_removing_status">Removing Downloader...</string>
 
     <!-- UX, Accessibility & Localization Polish -->
     <string name="cd_nav_home">Home</string>
@@ -855,7 +859,7 @@
     <string name="pattern_desc_vision_gallery">Opens floating AI image gallery sheet (%1$s)</string>
 
     <string name="vision_storage_section">Storage &amp; Gallery</string>
-    <string name="vision_save_local_title">Save Generated Images Locally</string>
+    <string name="vision_save_local_title">Save Images Locally</string>
     <string name="vision_save_local_desc">Saves in Download/KGPT/Gboard Vision</string>
     <string name="vision_root_test_title">Capture Access</string>
     <string name="vision_root_badge">ROOT</string>

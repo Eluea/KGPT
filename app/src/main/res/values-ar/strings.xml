@@ -439,6 +439,9 @@
     <string name="changelog_4_2_0_item2">دعم إنشاء الصور ومعرض مدمج داخل التطبيق</string>
     <string name="changelog_4_2_0_item3">تحسينات عامة على الواجهة وتجربة الاستخدام</string>
     <string name="changelog_4_2_0_item4">تحسينات في الأداء والاستقرار العام للتطبيق</string>
+    <string name="changelog_4_2_1_item1">تحسينات بسيطة في الواجهة وتجربة الاستخدام</string>
+    <string name="changelog_4_2_1_item2">زيادة الاستقرار العام للتطبيق</string>
+    <string name="changelog_4_2_1_item3">إصلاحات عامة لتحسين الأداء والاعتمادية</string>
     <string name="hint_search_language">بحث عن لغة...</string>
     <string name="new_command_title">أمر جديد</string>
     <string name="error_prefix_empty">لا يمكن أن تكون البادئة فارغة</string>
@@ -718,6 +721,7 @@
     <string name="split_remove_btn">حذف ميزة التنزيل نهائياً</string>
     <string name="split_remove_confirm_title">حذف ميزة التنزيل نهائياً؟</string>
     <string name="split_remove_confirm_desc">سيقوم التطبيق ذاتياً بإزالة حزمة الدونلودر (Split APK) وحذف جميع ملفات المحرك (%1$s) وإلغاء نطاق يوتيوب من LSPosed. لن تتأثر مفاتيح الـ API أو الأوامر أو إعداداتك إطلاقاً.</string>
+    <string name="split_removing_status">جارٍ إزالة ميزة التنزيل...</string>
 
     <!-- UX, Accessibility & Localization Polish -->
     <string name="cd_nav_home">الرئيسية</string>
@@ -849,7 +853,7 @@
     <string name="pattern_desc_vision_gallery">يفتح المعرض العائم للصور المولدة في أي مكان (%1$s)</string>
 
     <string name="vision_storage_section">التخزين والمعرض</string>
-    <string name="vision_save_local_title">تخزين الصور المولدة محليًا</string>
+    <string name="vision_save_local_title">حفظ الصور محليًا</string>
     <string name="vision_save_local_desc">حفظ في Download/KGPT/Gboard Vision</string>
     <string name="vision_root_test_title">صلاحية الالتقاط الصامت</string>
     <string name="vision_root_badge">ROOT</string>

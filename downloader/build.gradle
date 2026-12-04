@@ -46,7 +46,7 @@ android {
 android.applicationVariants.all { variant ->
     variant.outputs.all { output ->
         def buildType = variant.buildType.name
-        outputFileName = "KGPT-split-downloader-${buildType}-v4.2.0.apk"
+        outputFileName = "KGPT-split-downloader-${buildType}-v4.2.1.apk"
     }
 }
 

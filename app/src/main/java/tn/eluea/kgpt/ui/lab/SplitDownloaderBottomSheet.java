@@ -231,54 +231,36 @@ public final class SplitDownloaderBottomSheet {
 
         btnCancel.setOnClickListener(v -> sheet.dismiss());
         btnRemove.setOnClickListener(v -> {
-            androidx.appcompat.app.AlertDialog doubleConfirm = new androidx.appcompat.app.AlertDialog.Builder(
-                    context, R.style.AlertDialogTheme)
-                    .setTitle(R.string.split_remove_confirm_title)
-                    .setMessage(context.getString(R.string.split_remove_confirm_desc, formattedSize))
-                    .setPositiveButton(R.string.split_remove_btn, null)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .create();
-            doubleConfirm.setOnShowListener(d -> {
-                tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
-                        doubleConfirm,
-                        android.content.DialogInterface.BUTTON_POSITIVE,
-                        () -> {
-                            btnRemove.setEnabled(false);
-                            btnCancel.setEnabled(false);
-                            tvStatus.setVisibility(View.VISIBLE);
-                            tvStatus.setText(R.string.status_installing_plugin);
+            sheet.setCancelable(false);
+            btnRemove.setEnabled(false);
+            btnCancel.setEnabled(false);
+            tvStatus.setVisibility(View.VISIBLE);
+            tvStatus.setText(R.string.split_removing_status);
 
-                            SplitDownloaderManager.uninstallDownloaderPermanently(context, new SplitDownloaderManager.ActionCallback() {
-                                @Override
-                                public void onStatus(String statusMessage) {
-                                    tvStatus.setText(statusMessage);
-                                }
+            SplitDownloaderManager.uninstallDownloaderPermanently(context, new SplitDownloaderManager.ActionCallback() {
+                @Override
+                public void onStatus(String statusMessage) {
+                    tvStatus.setText(statusMessage);
+                }
 
-                                @Override
-                                public void onComplete(boolean success, String message) {
-                                    if (success) {
-                                        sheet.dismiss();
-                                        Toast.makeText(context, R.string.split_downloader_removed_toast, Toast.LENGTH_LONG).show();
-                                        if (onRemoved != null) {
-                                            onRemoved.run();
-                                        }
-                                    } else {
-                                        btnRemove.setEnabled(true);
-                                        btnCancel.setEnabled(true);
-                                        Toast.makeText(context,
-                                                message != null ? message : context.getString(R.string.split_err_verify_failed_fmt, "uninstall"),
-                                                Toast.LENGTH_LONG).show();
-                                    }
-                                }
-                            });
-                        });
-                tn.eluea.kgpt.util.DialogMotionHelper.bindAlertButton(
-                        doubleConfirm,
-                        android.content.DialogInterface.BUTTON_NEGATIVE,
-                        null);
+                @Override
+                public void onComplete(boolean success, String message) {
+                    if (success) {
+                        sheet.dismiss();
+                        Toast.makeText(context, R.string.split_downloader_removed_toast, Toast.LENGTH_LONG).show();
+                        if (onRemoved != null) {
+                            onRemoved.run();
+                        }
+                    } else {
+                        sheet.setCancelable(true);
+                        btnRemove.setEnabled(true);
+                        btnCancel.setEnabled(true);
+                        Toast.makeText(context,
+                                message != null ? message : context.getString(R.string.split_err_verify_failed_fmt, "uninstall"),
+                                Toast.LENGTH_LONG).show();
+                    }
+                }
             });
-            tn.eluea.kgpt.util.DialogMotionHelper.attach(doubleConfirm);
-            doubleConfirm.show();
         });
 
         BottomSheetHelper.applyTheme(context, root);

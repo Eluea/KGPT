@@ -15,14 +15,17 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PersistableBundle;
 import android.text.format.DateFormat;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -140,8 +143,28 @@ public class VisionGalleryFragment extends Fragment {
 
         File file = VisionGalleryStore.getItemFile(ctx, item);
         Bitmap preview = VisionGalleryAdapter.decodeThumbnail(file, 1080);
+        float previewRadius = ctx.getResources().getDimension(R.dimen.radius_card_in_sheet);
+        applyRoundedOutline(ivFull, previewRadius);
         if (preview != null) {
             ivFull.setImageBitmap(preview);
+            androidx.core.view.OneShotPreDrawListener.add(ivFull, () -> {
+                View parent = (View) ivFull.getParent();
+                if (parent == null) return;
+                int availW = parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight();
+                if (availW <= 0 || preview.getWidth() <= 0 || preview.getHeight() <= 0) return;
+                int maxH = Math.round(TypedValue.applyDimension(
+                        TypedValue.COMPLEX_UNIT_DIP, 360f, ivFull.getResources().getDisplayMetrics()));
+                float scale = Math.min((float) availW / preview.getWidth(), (float) maxH / preview.getHeight());
+                int targetW = Math.max(1, Math.round(preview.getWidth() * scale));
+                int targetH = Math.max(1, Math.round(preview.getHeight() * scale));
+                ViewGroup.LayoutParams lp = ivFull.getLayoutParams();
+                if (lp != null && (lp.width != targetW || lp.height != targetH)) {
+                    lp.width = targetW;
+                    lp.height = targetH;
+                    ivFull.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    ivFull.setLayoutParams(lp);
+                }
+            });
         }
 
         tvPrompt.setText(item.prompt.isEmpty() ? item.fileName : item.prompt);
@@ -203,6 +226,19 @@ public class VisionGalleryFragment extends Fragment {
 
     public static void dispatchPinToGboard(Context ctx, Uri contentUri) {
         dispatchCopyImage(ctx, contentUri, "image/png");
+    }
+
+    public static void applyRoundedOutline(View view, float radiusPx) {
+        if (view == null) return;
+        view.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline outline) {
+                if (v.getWidth() > 0 && v.getHeight() > 0) {
+                    outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radiusPx);
+                }
+            }
+        });
+        view.setClipToOutline(true);
     }
 
     public static void dispatchCopyImage(Context ctx, Uri contentUri, String mimeType) {

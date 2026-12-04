@@ -89,6 +89,7 @@ public class GboardVisionFragment extends Fragment {
 
     private View layoutGalleryAccordion;
     private View rowOpenGallery;
+    private MaterialButton btnOpenGallery;
     private TextView tvGalleryCountSubtitle;
 
     private TextView tvRootStatusDesc;
@@ -156,6 +157,7 @@ public class GboardVisionFragment extends Fragment {
 
         layoutGalleryAccordion = v.findViewById(R.id.layout_gallery_accordion_content);
         rowOpenGallery = v.findViewById(R.id.row_open_gallery);
+        btnOpenGallery = v.findViewById(R.id.btn_open_gallery);
         tvGalleryCountSubtitle = v.findViewById(R.id.tv_gallery_count_subtitle);
 
         tvRootStatusDesc = v.findViewById(R.id.tv_root_status_desc);
@@ -227,11 +229,15 @@ public class GboardVisionFragment extends Fragment {
             syncGalleryAccordionState(isChecked);
         });
 
-        rowOpenGallery.setOnClickListener(v -> {
+        View.OnClickListener openGalleryListener = v -> {
             if (getActivity() instanceof MainActivity) {
                 ((MainActivity) getActivity()).navigateToVisionGallery();
             }
-        });
+        };
+        rowOpenGallery.setOnClickListener(openGalleryListener);
+        if (btnOpenGallery != null) {
+            btnOpenGallery.setOnClickListener(openGalleryListener);
+        }
 
         btnVerifyRoot.setOnClickListener(v -> runRootCaptureVerify());
     }

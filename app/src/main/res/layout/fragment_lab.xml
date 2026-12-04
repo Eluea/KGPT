@@ -378,7 +378,7 @@
                             android:layout_height="24dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_vision_lens_filled"
-                            app:tint="?attr/colorPrimary" />
+                            app:tint="?attr/colorSecondary" />
                     </FrameLayout>
 
                     <LinearLayout

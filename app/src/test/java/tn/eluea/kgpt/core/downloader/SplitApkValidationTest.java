@@ -37,9 +37,9 @@ public class SplitApkValidationTest {
 
     @Test
     public void verifyBaseApkIsDistinguishedFromSplitApk() {
-        File baseApk = new File("build/outputs/apk/release/KGPT-release-v4.2.0.apk");
+        File baseApk = new File("build/outputs/apk/release/KGPT-release-v4.2.1.apk");
         if (!baseApk.exists()) {
-            baseApk = new File("app/build/outputs/apk/release/KGPT-release-v4.2.0.apk");
+            baseApk = new File("app/build/outputs/apk/release/KGPT-release-v4.2.1.apk");
         }
         if (baseApk.exists()) {
             String err = SplitDownloaderManager.verifySplitArchiveStructure(baseApk, "tn.eluea.kgpt");
@@ -77,9 +77,9 @@ public class SplitApkValidationTest {
 
     @Test
     public void verifyBuiltBaseAndSplitShareIdenticalCompatToken() throws Exception {
-        File baseApk = new File("build/outputs/apk/release/KGPT-release-v4.2.0.apk");
+        File baseApk = new File("build/outputs/apk/release/KGPT-release-v4.2.1.apk");
         if (!baseApk.exists()) {
-            baseApk = new File("app/build/outputs/apk/release/KGPT-release-v4.2.0.apk");
+            baseApk = new File("app/build/outputs/apk/release/KGPT-release-v4.2.1.apk");
         }
         File splitApk = new File("../downloader/build/outputs/apk/release/downloader-release.apk");
         if (!splitApk.exists()) {
