@@ -103,6 +103,7 @@
     <string name="download_title">تنزيل التحديث</string>
     <string name="download_complete">اكتمل التنزيل</string>
     <string name="ready_to_install">جاهز للتثبيت!</string>
+    <string name="msg_grant_install_permission">يرجى السماح لـ KGPT بتثبيت التطبيقات ثم الضغط على تثبيت مجددًا</string>
     <string name="up_to_date_title">التطبيق محدث</string>
     <string name="up_to_date_desc">أنت تستخدم أحدث إصدار (v%1$s).\nلا توجد تحديثات جديدة حالياً.</string>
     <string name="check_failed">فشل التحقق</string>
@@ -442,6 +443,9 @@
     <string name="changelog_4_2_1_item1">تحسينات بسيطة في الواجهة وتجربة الاستخدام</string>
     <string name="changelog_4_2_1_item2">زيادة الاستقرار العام للتطبيق</string>
     <string name="changelog_4_2_1_item3">إصلاحات عامة لتحسين الأداء والاعتمادية</string>
+    <string name="changelog_4_2_2_item1">تحسينات في الاستقرار العام واعتمادية التحديثات</string>
+    <string name="changelog_4_2_2_item2">إصلاح مشاكل التصميم وتحسين تناسق النوافذ العائمة</string>
+    <string name="changelog_4_2_2_item3">تحسينات عامة في السلاسة وموثوقية الاستخدام</string>
     <string name="hint_search_language">بحث عن لغة...</string>
     <string name="new_command_title">أمر جديد</string>
     <string name="error_prefix_empty">لا يمكن أن تكون البادئة فارغة</string>

@@ -45,11 +45,11 @@ public class UpdateInfo {
     }
 
     public String getCleanVersionName() {
-        // Remove 'v' prefix if present
-        if (versionName != null && versionName.startsWith("v")) {
-            return versionName.substring(1);
+        // Remove any leading 'v' or 'V' prefix if present
+        if (versionName != null) {
+            return versionName.trim().replaceFirst("^[vV]+", "");
         }
-        return versionName;
+        return null;
     }
 
     public int getVersionCode() {

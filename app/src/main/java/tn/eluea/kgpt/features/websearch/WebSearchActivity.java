@@ -25,11 +25,16 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Message;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
@@ -54,6 +59,7 @@ import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.OneShotPreDrawListener;
 import androidx.core.view.ViewCompat;
@@ -162,7 +168,7 @@ public class WebSearchActivity extends AppCompatActivity {
         setupUrlEditing();
         configureWebView();
 
-        tvUrl.setText(currentUrl);
+        updateDisplayedUrl(currentUrl);
 
         webView.loadUrl(currentUrl);
         hideKeyboard();
@@ -331,11 +337,12 @@ public class WebSearchActivity extends AppCompatActivity {
         handleBar = findViewById(R.id.handle_bar);
         fullscreenTopSpacer = findViewById(R.id.fullscreen_top_spacer);
 
-        // Keep handle bar visible as a clear drag affordance
+        // Keep handle bar hidden; the slim rounded URL bar itself serves as the drag handle
         if (handleBar != null)
-            handleBar.setVisibility(View.VISIBLE);
+            handleBar.setVisibility(View.GONE);
         if (fullscreenTopSpacer != null)
             fullscreenTopSpacer.setVisibility(View.GONE);
+        applySheetSurfaces(false);
 
         if (btnSwitchEngine != null) {
             btnSwitchEngine.setOnClickListener(v -> showEngineSwitcherSheet());
@@ -491,7 +498,7 @@ public class WebSearchActivity extends AppCompatActivity {
                         newUrl = "https://" + newUrl;
                     }
                     currentUrl = newUrl;
-                    tvUrl.setText(currentUrl);
+                    updateDisplayedUrl(currentUrl);
                     webView.loadUrl(currentUrl);
                 }
                 hideUrlEdit();
@@ -511,7 +518,7 @@ public class WebSearchActivity extends AppCompatActivity {
                     newUrl = "https://" + newUrl;
                 }
                 currentUrl = newUrl;
-                tvUrl.setText(currentUrl);
+                updateDisplayedUrl(currentUrl);
                 webView.loadUrl(currentUrl);
             }
             hideUrlEdit();
@@ -608,8 +615,8 @@ public class WebSearchActivity extends AppCompatActivity {
         };
 
         urlDisplayContainer.setOnTouchListener(dragListener);
-        if (handleBar != null) {
-            handleBar.setOnTouchListener(dragListener);
+        if (dragTarget != null && dragTarget != urlDisplayContainer) {
+            dragTarget.setOnTouchListener(dragListener);
         }
     }
 
@@ -655,7 +662,7 @@ public class WebSearchActivity extends AppCompatActivity {
                     String q = extractSearchQuery(currentUrl);
                     if (q != null && !q.isEmpty()) {
                         currentUrl = buildSearchUrl(searchEngine, q);
-                        tvUrl.setText(currentUrl);
+                        updateDisplayedUrl(currentUrl);
                         webView.loadUrl(currentUrl);
                     }
                     sheet.dismiss();
@@ -672,11 +679,7 @@ public class WebSearchActivity extends AppCompatActivity {
         ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) bottomSheetContainer.getLayoutParams();
         lp.topMargin = safeTopMargin;
         bottomSheetContainer.setLayoutParams(lp);
-        int containerColor = MaterialColors.getColor(bottomSheetContainer,
-                com.google.android.material.R.attr.colorSurfaceContainer,
-                ContextCompat.getColor(this, R.color.surface_color));
-        bottomSheetContainer.setBackgroundResource(R.drawable.bg_bottom_sheet);
-        bottomSheetContainer.setBackgroundTintList(ColorStateList.valueOf(containerColor));
+        applySheetSurfaces(false);
         applyPadding();
         bottomSheetContainer.setTranslationY(0f);
         if (dimBackground != null) dimBackground.setAlpha(0.5f);
@@ -696,28 +699,9 @@ public class WebSearchActivity extends AppCompatActivity {
 
         if (shouldBeFullscreen != isFullscreen) {
             isFullscreen = shouldBeFullscreen;
-
-            // We no longer toggle handleBar or spacer visibility here
-            // as they are permanently hidden.
-
             dimBackground.setAlpha(isFullscreen ? 0f : 1f);
-
-            // Keep the same background style, just remove rounded corners in fullscreen
-            if (isFullscreen) {
-                int surface = MaterialColors.getColor(bottomSheetContainer,
-                        com.google.android.material.R.attr.colorSurface,
-                        ContextCompat.getColor(this, R.color.surface_color));
-                bottomSheetContainer.setBackgroundTintList(null);
-                bottomSheetContainer.setBackgroundColor(surface);
-                applyPadding();
-            } else {
-                int container = MaterialColors.getColor(bottomSheetContainer,
-                        com.google.android.material.R.attr.colorSurfaceContainer,
-                        ContextCompat.getColor(this, R.color.surface_color));
-                bottomSheetContainer.setBackgroundResource(R.drawable.bg_bottom_sheet);
-                bottomSheetContainer.setBackgroundTintList(ColorStateList.valueOf(container));
-                applyPadding();
-            }
+            applySheetSurfaces(isFullscreen);
+            applyPadding();
         }
     }
 
@@ -726,11 +710,7 @@ public class WebSearchActivity extends AppCompatActivity {
         ViewGroup.MarginLayoutParams layoutParams = (ViewGroup.MarginLayoutParams) bottomSheetContainer.getLayoutParams();
         layoutParams.topMargin = 0;
         bottomSheetContainer.setLayoutParams(layoutParams);
-        int surface = MaterialColors.getColor(bottomSheetContainer,
-                com.google.android.material.R.attr.colorSurface,
-                ContextCompat.getColor(this, R.color.surface_color));
-        bottomSheetContainer.setBackgroundTintList(null);
-        bottomSheetContainer.setBackgroundColor(surface);
+        applySheetSurfaces(true);
         applyPadding();
         if (dimBackground != null) dimBackground.setAlpha(0f);
         bottomSheetContainer.animate()
@@ -738,6 +718,141 @@ public class WebSearchActivity extends AppCompatActivity {
                 .setDuration(200L)
                 .setInterpolator(tn.eluea.kgpt.util.MotionSystem.M3_EMPHASIZED_DECEL)
                 .start();
+    }
+
+    private void applySheetSurfaces(boolean fullscreen) {
+        if (bottomSheetContainer == null) return;
+
+        int sheetColor = fullscreen
+                ? MaterialColors.getColor(bottomSheetContainer,
+                        com.google.android.material.R.attr.colorSurface,
+                        ContextCompat.getColor(this, R.color.surface_color))
+                : MaterialColors.getColor(bottomSheetContainer,
+                        com.google.android.material.R.attr.colorSurfaceContainerLow,
+                        ContextCompat.getColor(this, R.color.surface_color));
+
+        if (fullscreen) {
+            bottomSheetContainer.setBackgroundTintList(null);
+            bottomSheetContainer.setBackgroundColor(sheetColor);
+        } else {
+            bottomSheetContainer.setBackgroundResource(R.drawable.bg_bottom_sheet_material);
+            bottomSheetContainer.setBackgroundTintList(ColorStateList.valueOf(sheetColor));
+        }
+
+        int surfaceHigh = MaterialColors.getColor(bottomSheetContainer,
+                com.google.android.material.R.attr.colorSurfaceContainerHighest, sheetColor);
+        int secondaryContainer = MaterialColors.getColor(bottomSheetContainer,
+                com.google.android.material.R.attr.colorSecondaryContainer, surfaceHigh);
+        int primary = MaterialColors.getColor(bottomSheetContainer,
+                androidx.appcompat.R.attr.colorPrimary, sheetColor);
+        int outlineVariant = MaterialColors.getColor(bottomSheetContainer,
+                com.google.android.material.R.attr.colorOutlineVariant, primary);
+
+        // Distinct elevated capsule color/shade relative to surrounding sheet container
+        int urlPillBg = ColorUtils.blendARGB(surfaceHigh, secondaryContainer, 0.28f);
+        urlPillBg = ColorUtils.blendARGB(urlPillBg, primary, 0.08f);
+        int pillStroke = ColorUtils.setAlphaComponent(
+                ColorUtils.blendARGB(outlineVariant, primary, 0.30f), 115);
+
+        float pillRadius = getResources().getDimensionPixelSize(R.dimen.radius_input_in_sheet);
+
+        if (urlDisplayContainer != null) {
+            GradientDrawable pillDrawable = new GradientDrawable();
+            pillDrawable.setShape(GradientDrawable.RECTANGLE);
+            pillDrawable.setCornerRadius(pillRadius);
+            pillDrawable.setColor(urlPillBg);
+            pillDrawable.setStroke(Math.max(1, dpToPx(1)), pillStroke);
+            urlDisplayContainer.setBackgroundTintList(null);
+            urlDisplayContainer.setBackground(pillDrawable);
+        }
+
+        if (urlEditContainer != null) {
+            GradientDrawable editDrawable = new GradientDrawable();
+            editDrawable.setShape(GradientDrawable.RECTANGLE);
+            editDrawable.setCornerRadius(pillRadius);
+            editDrawable.setColor(ColorUtils.blendARGB(urlPillBg, sheetColor, 0.15f));
+            editDrawable.setStroke(Math.max(2, Math.round(1.5f * getResources().getDisplayMetrics().density)), primary);
+            urlEditContainer.setBackgroundTintList(null);
+            urlEditContainer.setBackground(editDrawable);
+        }
+    }
+
+    private void updateDisplayedUrl(String url) {
+        if (tvUrl == null) return;
+        int hostColor = MaterialColors.getColor(tvUrl,
+                com.google.android.material.R.attr.colorOnSurface, Color.WHITE);
+        int baseSecondary = MaterialColors.getColor(tvUrl,
+                com.google.android.material.R.attr.colorOnSurfaceVariant, Color.LTGRAY);
+        int secondaryColor = ColorUtils.setAlphaComponent(baseSecondary, 185);
+        tvUrl.setText(formatUrlWithDomainHighlight(url, hostColor, secondaryColor),
+                TextView.BufferType.SPANNABLE);
+    }
+
+    static CharSequence formatUrlWithDomainHighlight(String url, int hostColor, int secondaryColor) {
+        UrlVisualParts parts = parseUrlVisualParts(url);
+        if (parts.fullText.isEmpty()) {
+            return "";
+        }
+        SpannableStringBuilder ssb = new SpannableStringBuilder(parts.fullText);
+        if (parts.hostStart > 0) {
+            ssb.setSpan(new ForegroundColorSpan(secondaryColor), 0, parts.hostStart,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (parts.hostEnd > parts.hostStart) {
+            ssb.setSpan(new ForegroundColorSpan(hostColor), parts.hostStart, parts.hostEnd,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (parts.hostEnd < parts.fullText.length()) {
+            ssb.setSpan(new ForegroundColorSpan(secondaryColor), parts.hostEnd, parts.fullText.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return ssb;
+    }
+
+    static UrlVisualParts parseUrlVisualParts(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) {
+            return new UrlVisualParts("", 0, 0);
+        }
+        String trimmed = rawUrl.trim();
+        // Omit redundant https:// like Chrome while preserving http:// / custom schemes dimly
+        String visible = trimmed;
+        int schemeEnd = visible.indexOf("://");
+        int prefixEnd = 0;
+        if (schemeEnd > 0) {
+            String scheme = visible.substring(0, schemeEnd).toLowerCase(java.util.Locale.ROOT);
+            if ("https".equals(scheme)) {
+                visible = visible.substring(schemeEnd + 3);
+            } else {
+                prefixEnd = schemeEnd + 3;
+            }
+        }
+
+        int pathStart = visible.length();
+        for (int i = prefixEnd; i < visible.length(); i++) {
+            char c = visible.charAt(i);
+            if (c == '/' || c == '?' || c == '#') {
+                pathStart = i;
+                break;
+            }
+        }
+
+        int hostStart = prefixEnd;
+        if (visible.regionMatches(true, prefixEnd, "www.", 0, 4) && prefixEnd + 4 < pathStart) {
+            hostStart = prefixEnd + 4;
+        }
+        return new UrlVisualParts(visible, hostStart, pathStart);
+    }
+
+    static final class UrlVisualParts {
+        final String fullText;
+        final int hostStart;
+        final int hostEnd;
+
+        UrlVisualParts(String fullText, int hostStart, int hostEnd) {
+            this.fullText = fullText;
+            this.hostStart = hostStart;
+            this.hostEnd = hostEnd;
+        }
     }
 
     private int dpToPx(int dp) {
@@ -798,7 +913,7 @@ public class WebSearchActivity extends AppCompatActivity {
                 Log.d(TAG, "Page started loading: " + url);
                 if (url != null && !url.equals("about:blank")) {
                     currentUrl = url;
-                    if (tvUrl != null) tvUrl.setText(url);
+                    updateDisplayedUrl(url);
                 }
                 if (progressBar != null) progressBar.setVisibility(View.VISIBLE);
             }
@@ -810,7 +925,7 @@ public class WebSearchActivity extends AppCompatActivity {
                 if (progressBar != null) progressBar.setVisibility(View.GONE);
                 if (url != null && !url.equals("about:blank")) {
                     currentUrl = url;
-                    if (tvUrl != null) tvUrl.setText(url);
+                    updateDisplayedUrl(url);
                 }
                 view.requestLayout();
                 view.invalidate();

@@ -196,7 +196,17 @@
                 app:lottie_autoPlay="true"
                 app:lottie_loop="true" />
 
-            <!-- Success Icon (shown when complete) -->
+            <!-- Lottie Download Success Animation (same asset as Media Downloader) -->
+            <com.airbnb.lottie.LottieAnimationView
+                android:id="@+id/lottie_success"
+                android:layout_width="140dp"
+                android:layout_height="140dp"
+                android:layout_gravity="center"
+                android:visibility="gone"
+                app:lottie_fileName="lottie/successfully-done.json"
+                app:lottie_loop="false" />
+
+            <!-- Fallback Success Icon (unused when Lottie plays) -->
             <ImageView
                 android:id="@+id/iv_success_icon"
                 android:layout_width="108dp"

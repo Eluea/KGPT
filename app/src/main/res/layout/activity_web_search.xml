@@ -26,115 +26,113 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_marginTop="80dp"
-        android:background="@drawable/bg_bottom_sheet"
+        android:background="@drawable/bg_bottom_sheet_material"
         android:backgroundTint="?attr/colorSurfaceContainer"
         android:orientation="vertical"
         android:layout_gravity="bottom"
         android:clickable="true"
         android:focusable="true">
 
-        <!-- Drag Handle Area -->
+        <!-- Drag & URL Header Area (compact, drags via URL bar) -->
         <LinearLayout
             android:id="@+id/drag_handle_area"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:gravity="center_horizontal">
+            android:gravity="center_horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="8dp">
 
-            <!-- Handle Bar -->
+            <!-- Hidden handle stub kept for backwards View ID compatibility -->
             <View
                 android:id="@+id/handle_bar"
-                android:layout_width="40dp"
-                android:layout_height="4dp"
-                android:layout_marginTop="12dp"
-                android:layout_marginBottom="12dp"
-                android:background="@drawable/bg_sheet_handle" />
+                android:layout_width="32dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
 
             <!-- Top spacer for fullscreen mode -->
             <View
                 android:id="@+id/fullscreen_top_spacer"
                 android:layout_width="match_parent"
-                android:layout_height="32dp"
+                android:layout_height="0dp"
                 android:visibility="gone" />
 
-            <!-- URL Bar with integrated buttons -->
+            <!-- Slim Chrome-style Rounded URL Bar with integrated compact controls -->
             <LinearLayout
                 android:id="@+id/url_display_container"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="16dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginBottom="16dp"
+                android:layout_height="40dp"
                 android:background="@drawable/bg_input_field"
-                android:backgroundTint="?attr/colorSurfaceContainerHigh"
+                android:backgroundTint="?attr/colorSurfaceContainerHighest"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="4dp"
-                android:paddingVertical="6dp"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
                 android:clickable="true"
                 android:focusable="true">
 
                 <!-- Switch Search Engine Button -->
                 <ImageView
                     android:id="@+id/btn_switch_engine"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/cd_search_engine"
-                    android:padding="13dp"
+                    android:padding="7dp"
                     android:src="@drawable/ic_global_search_filled"
                     app:tint="?attr/colorPrimary" />
 
-                <!-- URL Text -->
+                <!-- Multi-tone URL Text -->
                 <TextView
                     android:id="@+id/tv_url"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="2dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="4dp"
                     android:layout_weight="1"
-                    android:ellipsize="middle"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/rookery_new_medium"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:singleLine="true"
+                    android:textColor="?attr/colorOnSurface"
                     android:textSize="13sp" />
 
                 <!-- Open in browser button -->
                 <ImageView
                     android:id="@+id/btn_open_browser"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/cd_open_browser"
-                    android:padding="12dp"
+                    android:padding="7dp"
                     android:src="@drawable/ic_open_in_new_filled"
                     app:tint="?attr/colorOnSurfaceVariant" />
 
                 <!-- Close button -->
                 <ImageView
                     android:id="@+id/btn_close"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/cd_close"
-                    android:padding="12dp"
+                    android:padding="7dp"
                     android:src="@drawable/ic_close_circle_filled"
                     app:tint="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
 
-            <!-- URL Edit Container (hidden by default) -->
+            <!-- URL Edit Container (hidden by default, matching slim geometry) -->
             <LinearLayout
                 android:id="@+id/url_edit_container"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="16dp"
-                android:layout_marginBottom="8dp"
+                android:layout_height="40dp"
                 android:background="@drawable/bg_input_field_focused"
                 android:backgroundTint="?attr/colorSurfaceContainerHighest"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="4dp"
-                android:paddingVertical="4dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="6dp"
                 android:visibility="gone">
 
                 <EditText
@@ -147,29 +145,30 @@
                     android:imeOptions="actionGo"
                     android:inputType="textUri"
                     android:maxLines="1"
+                    android:singleLine="true"
                     android:textColor="?attr/colorOnSurface"
                     android:textColorHint="?attr/colorOnSurfaceVariant"
-                    android:textSize="14sp" />
+                    android:textSize="13.5sp" />
 
                 <!-- Go button -->
                 <ImageView
                     android:id="@+id/btn_go_url"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/cd_go_url"
-                    android:padding="12dp"
+                    android:padding="7dp"
                     android:src="@drawable/ic_arrow_circle_right_filled"
                     app:tint="?attr/colorPrimary" />
 
                 <!-- Cancel button -->
                 <ImageView
                     android:id="@+id/btn_cancel_edit"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="@string/cd_close"
-                    android:padding="12dp"
+                    android:padding="7dp"
                     android:src="@drawable/ic_close_circle_filled"
                     app:tint="?attr/colorOnSurfaceVariant" />
             </LinearLayout>
@@ -180,8 +179,9 @@
             android:id="@+id/progress_bar"
             style="@style/Widget.AppCompat.ProgressBar.Horizontal"
             android:layout_width="match_parent"
-            android:layout_height="3dp"
+            android:layout_height="2dp"
             android:indeterminate="true"
+            android:indeterminateTint="?attr/colorPrimary"
             android:visibility="visible" />
 
         <!-- WebView Container -->

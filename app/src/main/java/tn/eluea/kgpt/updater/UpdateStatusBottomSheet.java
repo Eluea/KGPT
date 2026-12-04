@@ -126,8 +126,13 @@ public class UpdateStatusBottomSheet {
                 tvTitle.setText(R.string.update_available_title);
 
                 if (updateInfo != null) {
-                    tvMessage.setText(context.getString(R.string.update_app_desc, updateInfo.getVersionName(),
-                            BuildConfig.VERSION_NAME));
+                    String remoteClean = updateInfo.getCleanVersionName();
+                    String currentClean = BuildConfig.VERSION_NAME != null
+                            ? BuildConfig.VERSION_NAME.replaceFirst("^[vV]+", "")
+                            : "";
+                    tvMessage.setText(context.getString(R.string.update_app_desc,
+                            remoteClean != null ? remoteClean : "",
+                            currentClean));
                 }
 
                 btnPrimary.setText(R.string.btn_download);

@@ -70,6 +70,7 @@ public class UpdateBottomSheet {
     private TextView tvDownloadDetails;
     private TextView tvDownloadTitle;
     private com.airbnb.lottie.LottieAnimationView lottieProgress;
+    private com.airbnb.lottie.LottieAnimationView lottieSuccess;
     private ImageView ivSuccessIcon;
     private MaterialButton btnDownload;
     private MaterialButton btnLater;
@@ -125,6 +126,7 @@ public class UpdateBottomSheet {
         tvDownloadDetails = view.findViewById(R.id.tv_download_details);
         tvDownloadTitle = view.findViewById(R.id.tv_download_title);
         lottieProgress = view.findViewById(R.id.lottie_progress);
+        lottieSuccess = view.findViewById(R.id.lottie_success);
         ivSuccessIcon = view.findViewById(R.id.iv_success_icon);
 
         int primaryColor = com.google.android.material.color.MaterialColors.getColor(context,
@@ -151,11 +153,20 @@ public class UpdateBottomSheet {
 
     private void populateData() {
         if (tvCurrentVersion != null) {
-            tvCurrentVersion.setText("v" + BuildConfig.VERSION_NAME);
+            String currentVer = BuildConfig.VERSION_NAME != null
+                    ? BuildConfig.VERSION_NAME.replaceFirst("^[vV]+", "")
+                    : "";
+            tvCurrentVersion.setText("v" + currentVer);
         }
 
         if (tvNewVersion != null) {
-            tvNewVersion.setText("v" + updateInfo.getVersionName());
+            String newVer = updateInfo.getCleanVersionName();
+            if (newVer == null || newVer.isEmpty()) {
+                newVer = updateInfo.getVersionName() != null
+                        ? updateInfo.getVersionName().replaceFirst("^[vV]+", "")
+                        : "";
+            }
+            tvNewVersion.setText("v" + newVer);
         }
 
         if (tvChangelog != null) {
@@ -200,19 +211,15 @@ public class UpdateBottomSheet {
         if (btnInstall != null) {
             btnInstall.setOnClickListener(v -> {
                 if (downloadedApk != null && downloader != null) {
-                    // Clear cached update first
-                    UpdateWorker.clearCachedUpdate(context);
-
-                    // Launch installation - don't dismiss dialog immediately
-                    // The system install dialog will appear on top
-                    downloader.installApk(downloadedApk);
-
-                    // Dismiss after a short delay to ensure install intent is launched
-                    mainHandler.postDelayed(() -> {
-                        if (dialog != null) {
-                            dialog.dismiss();
-                        }
-                    }, 500);
+                    boolean launched = downloader.installApk(context, downloadedApk);
+                    if (launched) {
+                        UpdateWorker.clearCachedUpdate(context);
+                        mainHandler.postDelayed(() -> {
+                            if (dialog != null) {
+                                dialog.dismiss();
+                            }
+                        }, 500);
+                    }
                 }
             });
         }
@@ -251,10 +258,13 @@ public class UpdateBottomSheet {
             public void onDownloadFailed(String error) {
                 mainHandler.post(() -> {
                     showState(State.READY);
-                    if (tvDownloadStatus != null) {
-                        tvDownloadStatus.setText("Error: " + error);
-                        tvDownloadStatus.setVisibility(View.VISIBLE);
+                    if (tvSubtitle != null && error != null && !error.isEmpty()) {
+                        tvSubtitle.setText(error);
+                        tvSubtitle.setVisibility(View.VISIBLE);
                     }
+                    android.widget.Toast.makeText(context,
+                            error != null ? error : context.getString(R.string.check_failed),
+                            android.widget.Toast.LENGTH_LONG).show();
                 });
             }
         });
@@ -280,12 +290,19 @@ public class UpdateBottomSheet {
                 }
                 if (ivHeaderIcon != null) {
                     ivHeaderIcon.setImageResource(R.drawable.ic_update_rocket_filled);
+                    ivHeaderIcon.setVisibility(View.VISIBLE);
                 }
-                if (tvTitle != null)
+                if (tvTitle != null) {
                     tvTitle.setText(R.string.update_available);
+                    tvTitle.setVisibility(View.VISIBLE);
+                }
                 if (tvSubtitle != null) {
                     tvSubtitle.setText(R.string.update_available_desc);
                     tvSubtitle.setVisibility(View.VISIBLE);
+                }
+                if (lottieSuccess != null) {
+                    lottieSuccess.cancelAnimation();
+                    lottieSuccess.setVisibility(View.GONE);
                 }
                 if (actionsContainer != null)
                     actionsContainer.setVisibility(View.VISIBLE);
@@ -331,6 +348,11 @@ public class UpdateBottomSheet {
                 // Reset progress UI
                 if (lottieProgress != null) {
                     lottieProgress.setVisibility(View.VISIBLE);
+                    lottieProgress.playAnimation();
+                }
+                if (lottieSuccess != null) {
+                    lottieSuccess.cancelAnimation();
+                    lottieSuccess.setVisibility(View.GONE);
                 }
                 if (ivSuccessIcon != null)
                     ivSuccessIcon.setVisibility(View.GONE);
@@ -343,6 +365,12 @@ public class UpdateBottomSheet {
                 break;
 
             case COMPLETE:
+                if (dialog != null) {
+                    dialog.beginSmoothResizeTransition();
+                } else {
+                    TransitionHelper.beginTransition(rootContainer, TransitionHelper.DURATION_NORMAL);
+                }
+
                 // Hide header icon and title
                 if (ivHeaderIcon != null)
                     ivHeaderIcon.setVisibility(View.GONE);
@@ -355,7 +383,7 @@ public class UpdateBottomSheet {
                 if (tvDownloadTitle != null)
                     tvDownloadTitle.setText(R.string.download_complete);
 
-                // Show success state with animation
+                // Show success state with Lottie animation
                 showDownloadCompleteAnimation();
 
                 if (tvDownloadStatus != null)
@@ -377,11 +405,48 @@ public class UpdateBottomSheet {
         }
     }
 
+    private void setupSuccessLottieColors() {
+        if (lottieSuccess == null) return;
+        int circleColor = com.google.android.material.color.MaterialColors.getColor(context,
+                androidx.appcompat.R.attr.colorPrimary, android.graphics.Color.parseColor("#4CAF50"));
+        int checkColor = com.google.android.material.color.MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOnPrimary, android.graphics.Color.WHITE);
+
+        lottieSuccess.addValueCallback(
+                new com.airbnb.lottie.model.KeyPath("Accept", "Layer 4", "**"),
+                com.airbnb.lottie.LottieProperty.COLOR_FILTER,
+                frameInfo -> new android.graphics.PorterDuffColorFilter(circleColor, android.graphics.PorterDuff.Mode.SRC_ATOP)
+        );
+        lottieSuccess.addValueCallback(
+                new com.airbnb.lottie.model.KeyPath("Accept", "circle", "**"),
+                com.airbnb.lottie.LottieProperty.COLOR_FILTER,
+                frameInfo -> new android.graphics.PorterDuffColorFilter(circleColor, android.graphics.PorterDuff.Mode.SRC_ATOP)
+        );
+        lottieSuccess.addValueCallback(
+                new com.airbnb.lottie.model.KeyPath("Accept", "Layer 3", "**"),
+                com.airbnb.lottie.LottieProperty.COLOR_FILTER,
+                frameInfo -> new android.graphics.PorterDuffColorFilter(checkColor, android.graphics.PorterDuff.Mode.SRC_ATOP)
+        );
+    }
+
     private void showDownloadCompleteAnimation() {
         if (lottieProgress != null) {
+            lottieProgress.cancelAnimation();
             lottieProgress.setVisibility(View.GONE);
         }
         if (ivSuccessIcon != null) {
+            ivSuccessIcon.setVisibility(View.GONE);
+        }
+        if (lottieSuccess != null) {
+            lottieSuccess.setVisibility(View.VISIBLE);
+            lottieSuccess.setScaleX(1f);
+            lottieSuccess.setScaleY(1f);
+            lottieSuccess.setAlpha(1f);
+            setupSuccessLottieColors();
+            lottieSuccess.setMinAndMaxFrame(60, 140);
+            lottieSuccess.setFrame(60);
+            lottieSuccess.playAnimation();
+        } else if (ivSuccessIcon != null) {
             TransitionHelper.popIn(ivSuccessIcon, TransitionHelper.DURATION_NORMAL);
         }
     }

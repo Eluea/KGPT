@@ -50,9 +50,9 @@ public class UpdateChecker {
             + "/releases/latest";
 
     // Regex to extract SHA256 checksum from release notes
-    // Expected format: SHA256: abc123... or **SHA256:** `abc123...`
+    // Matches both "Checksum (SHA256):\n`abc...`" and "SHA256: abc..." / "**SHA256:** `abc...`"
     private static final Pattern CHECKSUM_PATTERN = Pattern.compile(
-            "(?:SHA256|sha256|Checksum|checksum)[:\\s]+[`]?([a-fA-F0-9]{64})[`]?",
+            "(?:Checksum(?:\\s*\\([^)]*\\))?|SHA256)\\s*[*`:]*\\s+[`]?([a-fA-F0-9]{64})[`]?",
             Pattern.CASE_INSENSITIVE);
 
     private final Context context;
@@ -217,7 +217,7 @@ public class UpdateChecker {
     /**
      * Extract SHA256 checksum from release notes
      */
-    private String extractChecksum(String releaseNotes) {
+    static String extractChecksum(String releaseNotes) {
         if (releaseNotes == null || releaseNotes.isEmpty()) {
             return null;
         }

@@ -16,6 +16,7 @@
  */
 package tn.eluea.kgpt.updater;
 
+import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -27,17 +28,30 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.provider.Settings;
 import android.util.Log;
+import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.lang.ref.WeakReference;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
+import tn.eluea.kgpt.BuildConfig;
+import tn.eluea.kgpt.R;
 import tn.eluea.kgpt.SPManager;
 
 /**
  * Downloads APK updates using Android's DownloadManager.
- * Provides progress tracking and handles installation.
+ * Provides progress tracking and handles verification + installation.
  */
 public class UpdateDownloader {
 
@@ -45,17 +59,21 @@ public class UpdateDownloader {
     private static final String APK_MIME_TYPE = "application/vnd.android.package-archive";
 
     private final Context context;
+    private final WeakReference<Context> launchContextRef;
     private final DownloadManager downloadManager;
     private final Handler mainHandler;
+    private final ExecutorService verifyExecutor = Executors.newSingleThreadExecutor();
 
     private long currentDownloadId = -1;
+    private String currentTargetFileName;
     private DownloadProgressListener progressListener;
     private BroadcastReceiver downloadReceiver;
-    private boolean isMonitoring = false;
+    private volatile boolean isMonitoring = false;
 
     public UpdateDownloader(Context context) {
+        this.launchContextRef = new WeakReference<>(context);
         this.context = context.getApplicationContext();
-        this.downloadManager = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+        this.downloadManager = (DownloadManager) this.context.getSystemService(Context.DOWNLOAD_SERVICE);
         this.mainHandler = new Handler(Looper.getMainLooper());
     }
 
@@ -78,14 +96,25 @@ public class UpdateDownloader {
             return -1;
         }
 
+        if (downloadManager == null) {
+            if (listener != null) {
+                listener.onDownloadFailed("DownloadManager service unavailable");
+            }
+            return -1;
+        }
+
         try {
             Uri downloadUri = Uri.parse(updateInfo.getDownloadUrl());
+            String cleanVersion = updateInfo.getCleanVersionName();
+            if (cleanVersion == null || cleanVersion.isEmpty()) {
+                cleanVersion = "latest";
+            }
 
             // Create download request
             DownloadManager.Request request = new DownloadManager.Request(downloadUri);
 
             // Configure request
-            request.setTitle("KGPT Update " + updateInfo.getVersionName());
+            request.setTitle("KGPT Update v" + cleanVersion);
             request.setDescription("Downloading update...");
             request.setMimeType(APK_MIME_TYPE);
 
@@ -98,25 +127,44 @@ public class UpdateDownloader {
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE);
 
             // Set destination
-            String fileName = "KGPT-" + updateInfo.getCleanVersionName() + ".apk";
+            String fileName = "KGPT-" + cleanVersion + ".apk";
+            this.currentTargetFileName = fileName;
 
-            // Check for custom download path
+            // Check for writable filesystem custom download path
             String customPath = "";
             if (SPManager.isReady()) {
                 customPath = SPManager.getInstance().getUpdateDownloadPath();
             }
 
-            if (customPath != null && !customPath.isEmpty()) {
-                // Use custom path
+            boolean usedCustom = false;
+            if (customPath != null && !customPath.isEmpty() && !customPath.startsWith("content://")) {
                 File customDir = new File(customPath);
-                if (!customDir.exists()) {
-                    customDir.mkdirs();
+                if ((customDir.exists() || customDir.mkdirs()) && customDir.canWrite()) {
+                    File destFile = new File(customDir, fileName);
+                    if (destFile.exists()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        destFile.delete();
+                    }
+                    request.setDestinationUri(Uri.fromFile(destFile));
+                    usedCustom = true;
                 }
-                File destFile = new File(customDir, fileName);
-                request.setDestinationUri(Uri.fromFile(destFile));
-            } else {
-                // Use default Downloads folder
-                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+            }
+
+            if (!usedCustom) {
+                // App-private external Downloads folder: works reliably across Android 8-16
+                // without runtime storage permissions and is exposed safely via FileProvider.
+                File privateDownloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                if (privateDownloads != null) {
+                    cleanupStaleApks(privateDownloads);
+                    File destFile = new File(privateDownloads, fileName);
+                    if (destFile.exists()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        destFile.delete();
+                    }
+                    request.setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, fileName);
+                } else {
+                    request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+                }
             }
 
             // Enqueue download
@@ -137,6 +185,18 @@ public class UpdateDownloader {
                 listener.onDownloadFailed("Failed to start download: " + e.getMessage());
             }
             return -1;
+        }
+    }
+
+    private void cleanupStaleApks(File dir) {
+        if (dir == null || !dir.isDirectory()) return;
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f != null && f.isFile() && f.getName().endsWith(".apk")) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
         }
     }
 
@@ -191,9 +251,11 @@ public class UpdateDownloader {
      */
     private void handleDownloadComplete(UpdateInfo updateInfo) {
         stopProgressMonitoring();
+        final long completedId = currentDownloadId;
+        unregisterDownloadReceiver();
 
         DownloadManager.Query query = new DownloadManager.Query();
-        query.setFilterById(currentDownloadId);
+        query.setFilterById(completedId);
 
         try (Cursor cursor = downloadManager.query(query)) {
             if (cursor != null && cursor.moveToFirst()) {
@@ -202,17 +264,23 @@ public class UpdateDownloader {
 
                 if (status == DownloadManager.STATUS_SUCCESSFUL) {
                     int uriIndex = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI);
-                    String localUri = cursor.getString(uriIndex);
-
+                    String localUri = uriIndex >= 0 ? cursor.getString(uriIndex) : null;
                     Log.i(TAG, "Download completed: " + localUri);
 
-                    // Verify the downloaded file
-                    File apkFile = new File(Uri.parse(localUri).getPath());
-                    verifyAndNotify(apkFile, updateInfo);
-
+                    verifyExecutor.execute(() -> {
+                        File apkFile = resolveReadableApkFile(completedId, localUri);
+                        if (apkFile == null || !apkFile.exists() || !apkFile.canRead()) {
+                            if (progressListener != null) {
+                                mainHandler.post(() -> progressListener.onDownloadFailed(
+                                        "Downloaded APK file could not be accessed"));
+                            }
+                            return;
+                        }
+                        verifyAndNotify(apkFile, updateInfo);
+                    });
                 } else {
                     int reasonIndex = cursor.getColumnIndex(DownloadManager.COLUMN_REASON);
-                    int reason = cursor.getInt(reasonIndex);
+                    int reason = reasonIndex >= 0 ? cursor.getInt(reasonIndex) : DownloadManager.ERROR_UNKNOWN;
                     String errorMessage = getDownloadErrorMessage(reason);
 
                     Log.e(TAG, "Download failed: " + errorMessage);
@@ -227,18 +295,64 @@ public class UpdateDownloader {
                 mainHandler.post(() -> progressListener.onDownloadFailed("Error: " + e.getMessage()));
             }
         }
+    }
 
-        unregisterDownloadReceiver();
+    private File resolveReadableApkFile(long downloadId, String localUri) {
+        if (localUri != null) {
+            try {
+                Uri parsed = Uri.parse(localUri);
+                if ("file".equalsIgnoreCase(parsed.getScheme()) && parsed.getPath() != null) {
+                    File direct = new File(parsed.getPath());
+                    if (direct.exists() && direct.canRead() && direct.length() > 0) {
+                        return direct;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        // Fallback for content:// or scoped external paths: stage cleanly into FileProvider-backed cache
+        File cacheDir = getUpdatesCacheDir();
+        cleanupStaleApks(cacheDir);
+        String name = currentTargetFileName != null ? currentTargetFileName : "KGPT-update.apk";
+        File staged = new File(cacheDir, name);
+        try (ParcelFileDescriptor pfd = downloadManager.openDownloadedFile(downloadId)) {
+            if (pfd != null) {
+                try (InputStream in = new FileInputStream(pfd.getFileDescriptor());
+                     OutputStream out = new FileOutputStream(staged)) {
+                    byte[] buf = new byte[16384];
+                    int len;
+                    while ((len = in.read(buf)) > 0) {
+                        out.write(buf, 0, len);
+                    }
+                    out.flush();
+                }
+                if (staged.exists() && staged.length() > 0) {
+                    return staged;
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Failed staging downloaded APK via PFD: " + e.getMessage());
+        }
+        return null;
+    }
+
+    private File getUpdatesCacheDir() {
+        File dir = new File(context.getCacheDir(), "updates");
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return dir;
     }
 
     /**
      * Verify downloaded APK and notify listener
      */
     private void verifyAndNotify(File apkFile, UpdateInfo updateInfo) {
-        // Verify security
+        // Verify against the actually installed app versionCode (not the remote synthetic tag score)
         UpdateSecurityVerifier verifier = new UpdateSecurityVerifier(context);
         UpdateSecurityVerifier.VerificationResult result = verifier.verifyApk(
-                    apkFile, updateInfo.getChecksum(), updateInfo.getVersionCode());
+                apkFile, updateInfo.getChecksum(), BuildConfig.VERSION_CODE);
 
         if (result.success) {
             Log.i(TAG, "APK verification successful");
@@ -247,7 +361,7 @@ public class UpdateDownloader {
             }
         } else {
             Log.e(TAG, "APK verification failed: " + result.message);
-            // Delete the suspicious file
+            //noinspection ResultOfMethodCallIgnored
             apkFile.delete();
             if (progressListener != null) {
                 mainHandler.post(() -> progressListener.onDownloadFailed(
@@ -310,54 +424,102 @@ public class UpdateDownloader {
     }
 
     /**
-     * Trigger APK installation (shows system install dialog)
+     * Trigger APK installation (shows system install dialog).
+     *
+     * @return true if installation prompt was launched, false if user needs to grant
+     *         unknown-sources permission or launch failed.
      */
-    public void installApk(File apkFile) {
-        try {
-            Log.i(TAG, "Installing APK: " + apkFile.getAbsolutePath());
-            Log.i(TAG, "File exists: " + apkFile.exists() + ", size: " + apkFile.length());
+    public boolean installApk(File apkFile) {
+        return installApk(null, apkFile);
+    }
 
-            if (!apkFile.exists()) {
-                Log.e(TAG, "APK file does not exist!");
-                return;
+    public boolean installApk(Context hostContext, File apkFile) {
+        try {
+            if (apkFile == null || !apkFile.exists() || apkFile.length() == 0) {
+                Log.e(TAG, "APK file does not exist or is empty!");
+                Toast.makeText(context, R.string.check_failed, Toast.LENGTH_SHORT).show();
+                return false;
+            }
+
+            Context launcher = hostContext != null ? hostContext : launchContextRef.get();
+            if (launcher == null) {
+                launcher = context;
+            }
+            boolean isActivityContext = launcher instanceof Activity;
+
+            Log.i(TAG, "Installing APK: " + apkFile.getAbsolutePath() + ", size: " + apkFile.length());
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    && !context.getPackageManager().canRequestPackageInstalls()) {
+                Intent permIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + context.getPackageName()));
+                if (!isActivityContext) {
+                    permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                }
+                Toast.makeText(context, R.string.msg_grant_install_permission, Toast.LENGTH_LONG).show();
+                launcher.startActivity(permIntent);
+                return false;
+            }
+
+            Uri apkUri = resolveFileProviderUri(apkFile);
+            if (apkUri == null) {
+                Log.e(TAG, "Failed to expose APK via FileProvider");
+                return false;
             }
 
             Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            intent.setDataAndType(apkUri, APK_MIME_TYPE);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-
-            Uri apkUri;
-            try {
-                apkUri = FileProvider.getUriForFile(
-                        context,
-                        context.getPackageName() + ".fileprovider",
-                        apkFile);
-                Log.i(TAG, "FileProvider URI: " + apkUri);
-            } catch (IllegalArgumentException e) {
-                Log.e(TAG, "FileProvider failed, trying direct URI", e);
-                // Fallback: try using the file URI directly with proper permissions
-                apkUri = Uri.fromFile(apkFile);
+            if (!isActivityContext) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             }
 
-            intent.setDataAndType(apkUri, APK_MIME_TYPE);
-
-            // Verify there's an app to handle this intent
-            if (intent.resolveActivity(context.getPackageManager()) != null) {
-                context.startActivity(intent);
-                Log.i(TAG, "Installation intent launched successfully");
-            } else {
-                Log.e(TAG, "No app found to handle APK installation");
-                // Try alternative approach using ACTION_INSTALL_PACKAGE
+            try {
+                launcher.startActivity(intent);
+                Log.i(TAG, "Installation intent launched via ACTION_VIEW: " + apkUri);
+                return true;
+            } catch (Exception viewEx) {
+                Log.w(TAG, "ACTION_VIEW installer launch failed, trying ACTION_INSTALL_PACKAGE", viewEx);
+                @SuppressWarnings("deprecation")
                 Intent installIntent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
                 installIntent.setData(apkUri);
+                installIntent.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
                 installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                context.startActivity(installIntent);
+                if (!isActivityContext) {
+                    installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                }
+                launcher.startActivity(installIntent);
+                Log.i(TAG, "Installation intent launched via ACTION_INSTALL_PACKAGE");
+                return true;
             }
-
         } catch (Exception e) {
             Log.e(TAG, "Failed to launch installation", e);
-            e.printStackTrace();
+            Toast.makeText(context, e.getMessage() != null ? e.getMessage() : "Install failed",
+                    Toast.LENGTH_LONG).show();
+            return false;
+        }
+    }
+
+    private Uri resolveFileProviderUri(File apkFile) {
+        String authority = context.getPackageName() + ".fileprovider";
+        try {
+            return FileProvider.getUriForFile(context, authority, apkFile);
+        } catch (IllegalArgumentException e) {
+            // Custom folder outside file_paths.xml: stage a copy inside internal updates cache
+            File staged = new File(getUpdatesCacheDir(), apkFile.getName());
+            try (InputStream in = new FileInputStream(apkFile);
+                 OutputStream out = new FileOutputStream(staged)) {
+                byte[] buf = new byte[16384];
+                int len;
+                while ((len = in.read(buf)) > 0) {
+                    out.write(buf, 0, len);
+                }
+                out.flush();
+                return FileProvider.getUriForFile(context, authority, staged);
+            } catch (IOException ioEx) {
+                Log.e(TAG, "Failed staging custom-path APK into cache for FileProvider", ioEx);
+                return null;
+            }
         }
     }
 

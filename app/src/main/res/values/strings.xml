@@ -109,6 +109,7 @@
     <string name="download_title">Downloading Update</string>
     <string name="download_complete">Download Complete</string>
     <string name="ready_to_install">Ready to install!</string>
+    <string name="msg_grant_install_permission">Please allow \"Install unknown apps\" for KGPT, then tap Install Update</string>
     <string name="up_to_date_title">You\'re Up to Date!</string>
     <string name="up_to_date_desc">You are running the latest version (v%1$s).\nNo updates are available at this time.</string>
     <string name="check_failed">Check Failed</string>
@@ -452,6 +453,9 @@
     <string name="changelog_4_2_1_item1">Minor UI and user experience refinements</string>
     <string name="changelog_4_2_1_item2">Increased overall app stability</string>
     <string name="changelog_4_2_1_item3">General bug fixes and smoother experience</string>
+    <string name="changelog_4_2_2_item1">Stability improvements across app updates and runtime components</string>
+    <string name="changelog_4_2_2_item2">UI and visual design fixes for floating overlays</string>
+    <string name="changelog_4_2_2_item3">General performance polish and reliability enhancements</string>
     <string name="msg_ai_no_response_error">No response received. The AI returned empty content.\nHint: You might be using an unregistered trigger/command.</string>
     <string name="hint_search_language">Search languages...</string>
     <string name="msg_theme_updated">Theme updated</string>

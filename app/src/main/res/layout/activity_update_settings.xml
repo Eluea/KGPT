@@ -128,7 +128,7 @@
                                     android:layout_height="wrap_content"
                                     android:fontFamily="@font/rookery_new_medium"
                                     android:letterSpacing="0.03"
-                                    android:text="v4.2.1"
+                                    android:text="v4.2.2"
                                     android:textColor="@android:color/white"
                                     android:textSize="12.5sp" />
                             </LinearLayout>
