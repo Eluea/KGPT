@@ -1033,16 +1033,16 @@ public class SettingsFragment extends Fragment {
         // Add changelog entries (concise classic format)
         LinearLayout changelogContent = sheetView.findViewById(R.id.changelog_content);
 
-        addChangelogEntry(changelogContent, getString(R.string.tag_improved),
-                getString(R.string.changelog_4_2_2_item1),
-                colorPrimary, colorOnPrimary);
-
         addChangelogEntry(changelogContent, getString(R.string.tag_fixed),
-                getString(R.string.changelog_4_2_2_item2),
+                getString(R.string.changelog_4_2_3_item1),
                 colorPrimary, colorOnPrimary);
 
         addChangelogEntry(changelogContent, getString(R.string.tag_improved),
-                getString(R.string.changelog_4_2_2_item3),
+                getString(R.string.changelog_4_2_3_item2),
+                colorPrimary, colorOnPrimary);
+
+        addChangelogEntry(changelogContent, getString(R.string.tag_improved),
+                getString(R.string.changelog_4_2_3_item3),
                 colorPrimary, colorOnPrimary);
 
         MaterialButton btnClose = sheetView.findViewById(R.id.btn_close);

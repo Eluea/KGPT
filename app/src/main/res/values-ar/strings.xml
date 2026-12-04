@@ -446,6 +446,9 @@
     <string name="changelog_4_2_2_item1">تحسينات في الاستقرار العام واعتمادية التحديثات</string>
     <string name="changelog_4_2_2_item2">إصلاح مشاكل التصميم وتحسين تناسق النوافذ العائمة</string>
     <string name="changelog_4_2_2_item3">تحسينات عامة في السلاسة وموثوقية الاستخدام</string>
+    <string name="changelog_4_2_3_item1">إصلاح خلل تداخل الأنيميشن والمحتوى في نافذة الدونلودر أثناء التثبيت</string>
+    <string name="changelog_4_2_3_item2">توحيد الانتقالات السلسة في جميع النوافذ العائمة التابعة للدونلودر</string>
+    <string name="changelog_4_2_3_item3">تحسينات عامة في الاستقرار وتناسق الواجهة</string>
     <string name="hint_search_language">بحث عن لغة...</string>
     <string name="new_command_title">أمر جديد</string>
     <string name="error_prefix_empty">لا يمكن أن تكون البادئة فارغة</string>

@@ -56,7 +56,8 @@ public class TransitionHelper {
      */
     public static void beginTransition(ViewGroup container, int duration) {
         if (container == null) return;
-        
+
+        TransitionManager.endTransitions(container);
         AutoTransition transition = new AutoTransition();
         transition.setDuration(duration);
         transition.setInterpolator(new DecelerateInterpolator());
@@ -82,6 +83,7 @@ public class TransitionHelper {
     public static void beginFadeTransition(ViewGroup container, int duration) {
         if (container == null) return;
         
+        TransitionManager.endTransitions(container);
         Fade fade = new Fade();
         fade.setDuration(duration);
         fade.setInterpolator(new DecelerateInterpolator());
@@ -107,6 +109,7 @@ public class TransitionHelper {
     public static void beginBoundsTransition(ViewGroup container, int duration) {
         if (container == null) return;
         
+        TransitionManager.endTransitions(container);
         ChangeBounds changeBounds = new ChangeBounds();
         changeBounds.setDuration(duration);
         changeBounds.setInterpolator(new DecelerateInterpolator());
@@ -132,6 +135,7 @@ public class TransitionHelper {
     public static void beginCombinedTransition(ViewGroup container, int duration) {
         if (container == null) return;
         
+        TransitionManager.endTransitions(container);
         TransitionSet transitionSet = new TransitionSet();
         transitionSet.addTransition(new Fade());
         transitionSet.addTransition(new ChangeBounds());
@@ -159,7 +163,8 @@ public class TransitionHelper {
      */
     public static void beginBouncyTransition(ViewGroup container, int duration) {
         if (container == null) return;
-        
+
+        TransitionManager.endTransitions(container);
         AutoTransition transition = new AutoTransition();
         transition.setDuration(duration);
         transition.setInterpolator(new OvershootInterpolator(1.2f));

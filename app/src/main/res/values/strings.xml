@@ -456,6 +456,9 @@
     <string name="changelog_4_2_2_item1">Stability improvements across app updates and runtime components</string>
     <string name="changelog_4_2_2_item2">UI and visual design fixes for floating overlays</string>
     <string name="changelog_4_2_2_item3">General performance polish and reliability enhancements</string>
+    <string name="changelog_4_2_3_item1">Fixed overlapping states and animation glitches in Downloader bottom sheets</string>
+    <string name="changelog_4_2_3_item2">Unified smooth bounds transitions across all Downloader overlays</string>
+    <string name="changelog_4_2_3_item3">Overall stability and visual polish improvements</string>
     <string name="msg_ai_no_response_error">No response received. The AI returned empty content.\nHint: You might be using an unregistered trigger/command.</string>
     <string name="hint_search_language">Search languages...</string>
     <string name="msg_theme_updated">Theme updated</string>

@@ -192,8 +192,8 @@ public class YouTubeSearchBottomSheet {
             @Override
             public void onSuccess(YouTubeSearchEngine.SearchResult result) {
                 isLoading = false;
-                if (dialog != null) {
-                    dialog.beginSmoothResizeTransition();
+                if (lottieSearchSpinner != null) {
+                    lottieSearchSpinner.cancelAnimation();
                 }
 
                 if (result != null && !result.getItems().isEmpty()) {
@@ -217,25 +217,38 @@ public class YouTubeSearchBottomSheet {
 
                     hasMore = (bufferedItems.size() > searchItems.size()) || result.hasMore();
 
-                    tn.eluea.kgpt.util.MotionBlurTransitionHelper.animateSheetBoundsChange(
-                            layoutResultsContainer != null && layoutResultsContainer.getParent() instanceof android.view.ViewGroup
-                                    ? (android.view.ViewGroup) layoutResultsContainer.getParent()
-                                    : null,
-                            layoutResultsContainer,
-                            () -> {
-                                layoutInitialLoading.setVisibility(View.GONE);
-                                layoutResultsContainer.setVisibility(View.VISIBLE);
-                                if (containerLoadMore != null) {
-                                    containerLoadMore.setVisibility(hasMore ? View.VISIBLE : View.GONE);
-                                }
-                                if (layoutButtonLoading != null) {
-                                    layoutButtonLoading.setVisibility(View.GONE);
-                                }
-                            });
+                    Runnable showResults = () -> {
+                        layoutInitialLoading.setVisibility(View.GONE);
+                        layoutEmptyState.setVisibility(View.GONE);
+                        layoutResultsContainer.setVisibility(View.VISIBLE);
+                        if (containerLoadMore != null) {
+                            containerLoadMore.setVisibility(hasMore ? View.VISIBLE : View.GONE);
+                        }
+                        if (layoutButtonLoading != null) {
+                            layoutButtonLoading.setVisibility(View.GONE);
+                        }
+                    };
+                    if (dialog != null) {
+                        dialog.beginSmoothResizeTransition();
+                        showResults.run();
+                        tn.eluea.kgpt.util.MotionBlurTransitionHelper.revealIncomingView(layoutResultsContainer);
+                    } else {
+                        tn.eluea.kgpt.util.MotionBlurTransitionHelper.animateSheetBoundsChange(
+                                layoutResultsContainer != null && layoutResultsContainer.getParent() instanceof ViewGroup
+                                        ? (ViewGroup) layoutResultsContainer.getParent()
+                                        : null,
+                                layoutResultsContainer,
+                                showResults);
+                    }
                     adapter.notifyDataSetChanged();
                 } else {
+                    if (dialog != null) {
+                        dialog.beginSmoothResizeTransition();
+                    }
                     layoutInitialLoading.setVisibility(View.GONE);
+                    layoutResultsContainer.setVisibility(View.GONE);
                     layoutEmptyState.setVisibility(View.VISIBLE);
+                    tn.eluea.kgpt.util.MotionBlurTransitionHelper.revealIncomingView(layoutEmptyState);
                     if (tvEmptyMessage != null) {
                         tvEmptyMessage.setText(context.getString(R.string.no_search_results, searchQuery));
                     }
@@ -245,11 +258,16 @@ public class YouTubeSearchBottomSheet {
             @Override
             public void onError(Exception e) {
                 isLoading = false;
+                if (lottieSearchSpinner != null) {
+                    lottieSearchSpinner.cancelAnimation();
+                }
                 if (dialog != null) {
                     dialog.beginSmoothResizeTransition();
                 }
                 layoutInitialLoading.setVisibility(View.GONE);
+                layoutResultsContainer.setVisibility(View.GONE);
                 layoutEmptyState.setVisibility(View.VISIBLE);
+                tn.eluea.kgpt.util.MotionBlurTransitionHelper.revealIncomingView(layoutEmptyState);
                 if (tvEmptyMessage != null) {
                     tvEmptyMessage.setText(context.getString(R.string.no_search_results, searchQuery));
                 }

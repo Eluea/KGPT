@@ -116,6 +116,9 @@ public class CoreInstallerBottomSheet {
 
         dialog.setOnDismissListener(d -> {
             isCancelled = true;
+            if (lottieProgress != null) {
+                lottieProgress.cancelAnimation();
+            }
             executor.shutdownNow();
             if (onDismissListener != null) {
                 onDismissListener.onDismiss(d);
@@ -199,24 +202,50 @@ public class CoreInstallerBottomSheet {
     }
 
     private void startDownloadProcess() {
-        if (dialog != null) dialog.beginSmoothResizeTransition();
-        TransitionHelper.beginTransition(rootContainer, TransitionHelper.DURATION_NORMAL);
+        if (btnDownloadPlugin != null) {
+            btnDownloadPlugin.setEnabled(false);
+        }
+        if (btnCancelPlugin != null) {
+            btnCancelPlugin.setEnabled(false);
+        }
 
-        if (ivHeaderIcon != null) ivHeaderIcon.setVisibility(View.GONE);
-        if (tvTitle != null) tvTitle.setVisibility(View.GONE);
-        if (tvSubtitle != null) tvSubtitle.setVisibility(View.GONE);
-        if (cardPluginInfo != null) cardPluginInfo.setVisibility(View.GONE);
-        if (scrollFeatures != null) scrollFeatures.setVisibility(View.GONE);
-        if (containerActions != null) containerActions.setVisibility(View.GONE);
+        // Single outer sheet bounds transition only (never nest a second TransitionManager
+        // on rootContainer, which previously caused ViewGroupOverlay ghost overlap).
+        if (dialog != null) {
+            dialog.beginSmoothResizeTransition();
+        } else {
+            TransitionHelper.beginBoundsTransition(rootContainer, TransitionHelper.DURATION_NORMAL);
+        }
 
-        if (containerDownloading != null) containerDownloading.setVisibility(View.VISIBLE);
+        hidePromptView(ivHeaderIcon);
+        hidePromptView(tvTitle);
+        hidePromptView(tvSubtitle);
+        hidePromptView(cardPluginInfo);
+        hidePromptView(scrollFeatures);
+        hidePromptView(containerActions);
+
+        if (ivSuccessIcon != null) {
+            ivSuccessIcon.setVisibility(View.GONE);
+        }
+        if (containerDownloading != null) {
+            containerDownloading.setVisibility(View.VISIBLE);
+            tn.eluea.kgpt.util.MotionBlurTransitionHelper.revealIncomingView(containerDownloading);
+        }
 
         if (lottieProgress != null) {
+            lottieProgress.setVisibility(View.VISIBLE);
             lottieProgress.setRepeatCount(com.airbnb.lottie.LottieDrawable.INFINITE);
             lottieProgress.playAnimation();
         }
 
         executor.execute(this::performDownloadAndInstallation);
+    }
+
+    private static void hidePromptView(View view) {
+        if (view != null) {
+            view.animate().cancel();
+            view.setVisibility(View.GONE);
+        }
     }
 
     private void performDownloadAndInstallation() {
@@ -331,8 +360,13 @@ public class CoreInstallerBottomSheet {
             }).start();
 
             mainHandler.post(() -> {
+                if (isCancelled) return;
                 if (lottieProgress != null) {
-                    lottieProgress.setRepeatCount(0);
+                    lottieProgress.cancelAnimation();
+                    lottieProgress.setVisibility(View.GONE);
+                }
+                if (ivSuccessIcon != null) {
+                    TransitionHelper.popIn(ivSuccessIcon, TransitionHelper.DURATION_FAST);
                 }
                 if (tvDownloadStatus != null) tvDownloadStatus.setText(context.getString(R.string.toast_engine_updated));
                 if (tvDownloadDetails != null) tvDownloadDetails.setText("Ready to download media");
@@ -353,7 +387,7 @@ public class CoreInstallerBottomSheet {
             Log.e(TAG, "Install failed: " + e.getMessage(), e);
             mainHandler.post(() -> {
                 if (lottieProgress != null) {
-                    lottieProgress.setRepeatCount(0);
+                    lottieProgress.cancelAnimation();
                 }
                 Toast.makeText(context, "Installation failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
                 if (dialog != null) dialog.dismiss();

@@ -93,10 +93,13 @@ public class CoreUpdateBottomSheet {
                     }
                 } catch (Throwable ignored) {}
                 mainHandler.post(() -> {
-                    if (lottieProgress != null) lottieProgress.setVisibility(View.GONE);
+                    if (lottieProgress != null) {
+                        lottieProgress.cancelAnimation();
+                        lottieProgress.setVisibility(View.GONE);
+                    }
                     if (ivStatus != null) {
-                        ivStatus.setVisibility(View.VISIBLE);
                         ivStatus.setImageResource(R.drawable.ic_shield_tick_filled);
+                        tn.eluea.kgpt.util.TransitionHelper.popIn(ivStatus, tn.eluea.kgpt.util.TransitionHelper.DURATION_FAST);
                     }
                     if (tvMessage != null) {
                         if (status == YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE) {
@@ -108,10 +111,13 @@ public class CoreUpdateBottomSheet {
                 });
             } catch (Exception e) {
                 mainHandler.post(() -> {
-                    if (lottieProgress != null) lottieProgress.setVisibility(View.GONE);
+                    if (lottieProgress != null) {
+                        lottieProgress.cancelAnimation();
+                        lottieProgress.setVisibility(View.GONE);
+                    }
                     if (ivStatus != null) {
-                        ivStatus.setVisibility(View.VISIBLE);
                         ivStatus.setImageResource(R.drawable.ic_shield_cross_filled);
+                        tn.eluea.kgpt.util.TransitionHelper.popIn(ivStatus, tn.eluea.kgpt.util.TransitionHelper.DURATION_FAST);
                     }
                     if (iconContainer != null) {
                         int errIcon = androidx.core.content.ContextCompat.getColor(context, R.color.error_icon_tint);

@@ -624,14 +624,23 @@ public class MediaDownloaderBottomSheet {
                 cachedVideoInfo = info;
                 mainHandler.post(() -> {
                     if (generation != loadGeneration) return;
-                    if (dialog != null) dialog.beginSmoothResizeTransition();
-                    tn.eluea.kgpt.util.MotionBlurTransitionHelper.animateSheetBoundsChange(
-                            rootLayout,
-                            layoutContent,
-                            () -> {
-                                layoutLoading.setVisibility(View.GONE);
-                                layoutContent.setVisibility(View.VISIBLE);
-                            });
+                    if (lottieLoading != null) {
+                        lottieLoading.cancelAnimation();
+                    }
+                    if (dialog != null) {
+                        dialog.beginSmoothResizeTransition();
+                        layoutLoading.setVisibility(View.GONE);
+                        layoutContent.setVisibility(View.VISIBLE);
+                        tn.eluea.kgpt.util.MotionBlurTransitionHelper.revealIncomingView(layoutContent);
+                    } else {
+                        tn.eluea.kgpt.util.MotionBlurTransitionHelper.animateSheetBoundsChange(
+                                rootLayout,
+                                layoutContent,
+                                () -> {
+                                    layoutLoading.setVisibility(View.GONE);
+                                    layoutContent.setVisibility(View.VISIBLE);
+                                });
+                    }
                     populateDetails(info);
                 });
             }
@@ -1634,31 +1643,39 @@ public class MediaDownloaderBottomSheet {
 
         String title = customTitle != null ? customTitle : (cachedVideoInfo != null && cachedVideoInfo.getTitle() != null ? cachedVideoInfo.getTitle() : context.getString(R.string.nav_media_download));
 
-        // Smooth transition to Downloading State
-        if (dialog != null) dialog.beginSmoothResizeTransition();
-        tn.eluea.kgpt.util.MotionBlurTransitionHelper.animateSheetBoundsChange(
-                rootLayout,
-                layoutDownloadingState,
-                () -> {
-                    if (tabLayoutMode != null) tabLayoutMode.setVisibility(View.GONE);
-                    if (layoutOptionsSection != null) layoutOptionsSection.setVisibility(View.GONE);
-                    if (layoutDownloadingState != null) layoutDownloadingState.setVisibility(View.VISIBLE);
-                });
+        // Single outer sheet bounds transition + incoming panel reveal (never nest TransitionManagers)
+        Runnable applyDownloadingState = () -> {
+            if (tabLayoutMode != null) tabLayoutMode.setVisibility(View.GONE);
+            if (layoutOptionsSection != null) layoutOptionsSection.setVisibility(View.GONE);
+            if (layoutCommandView != null) layoutCommandView.setVisibility(View.GONE);
+            if (layoutDownloadingState != null) layoutDownloadingState.setVisibility(View.VISIBLE);
+
+            // Slightly shrink thumbnail card inside the same single layout transition pass
+            if (cardThumbnailContainer != null) {
+                ViewGroup.LayoutParams lp = cardThumbnailContainer.getLayoutParams();
+                if (lp != null) {
+                    lp.height = Math.round(135 * context.getResources().getDisplayMetrics().density);
+                    cardThumbnailContainer.setLayoutParams(lp);
+                }
+            }
+        };
+
+        if (dialog != null) {
+            dialog.beginSmoothResizeTransition();
+            applyDownloadingState.run();
+            tn.eluea.kgpt.util.MotionBlurTransitionHelper.revealIncomingView(layoutDownloadingState);
+        } else {
+            tn.eluea.kgpt.util.MotionBlurTransitionHelper.animateSheetBoundsChange(
+                    rootLayout,
+                    layoutDownloadingState,
+                    applyDownloadingState);
+        }
 
         if (progressDownload != null) {
             progressDownload.setIndeterminate(true);
         }
         if (tvDownloadProgressText != null) {
             tvDownloadProgressText.setText("Connecting & preparing download...");
-        }
-
-        // Slightly shrink thumbnail card
-        if (cardThumbnailContainer != null) {
-            ViewGroup.LayoutParams lp = cardThumbnailContainer.getLayoutParams();
-            if (lp != null) {
-                lp.height = Math.round(135 * context.getResources().getDisplayMetrics().density);
-                cardThumbnailContainer.setLayoutParams(lp);
-            }
         }
 
         // Start Foreground Download Service
@@ -1732,7 +1749,6 @@ public class MediaDownloaderBottomSheet {
 
     private void onDownloadCompleteAnimation() {
         if (rootLayout == null) return;
-        if (dialog != null) dialog.beginSmoothResizeTransition();
 
         String displayName = (completedFileName != null && !completedFileName.isEmpty())
                 ? completedFileName
@@ -1749,15 +1765,23 @@ public class MediaDownloaderBottomSheet {
         if (layoutThumbnailOverlay != null) layoutThumbnailOverlay.setVisibility(View.GONE);
         if (scrimOverlay != null) scrimOverlay.setVisibility(View.GONE);
 
-        tn.eluea.kgpt.util.MotionBlurTransitionHelper.animateSheetBoundsChange(
-                rootLayout,
-                layoutDownloadCompleteState,
-                () -> {
-                    if (layoutDownloadingState != null) layoutDownloadingState.setVisibility(View.GONE);
-                    if (layoutDownloadCompleteState != null) layoutDownloadCompleteState.setVisibility(View.VISIBLE);
-                });
+        if (dialog != null) {
+            dialog.beginSmoothResizeTransition();
+            if (layoutDownloadingState != null) layoutDownloadingState.setVisibility(View.GONE);
+            if (layoutDownloadCompleteState != null) layoutDownloadCompleteState.setVisibility(View.VISIBLE);
+            tn.eluea.kgpt.util.MotionBlurTransitionHelper.revealIncomingView(layoutDownloadCompleteState);
+        } else {
+            tn.eluea.kgpt.util.MotionBlurTransitionHelper.animateSheetBoundsChange(
+                    rootLayout,
+                    layoutDownloadCompleteState,
+                    () -> {
+                        if (layoutDownloadingState != null) layoutDownloadingState.setVisibility(View.GONE);
+                        if (layoutDownloadCompleteState != null) layoutDownloadCompleteState.setVisibility(View.VISIBLE);
+                    });
+        }
 
         if (ivThumbnail != null) {
+            ivThumbnail.animate().cancel();
             ivThumbnail.animate()
                     .scaleX(0f)
                     .scaleY(0f)

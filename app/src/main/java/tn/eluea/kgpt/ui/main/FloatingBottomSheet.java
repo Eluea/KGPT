@@ -271,23 +271,24 @@ public class FloatingBottomSheet extends Dialog {
     /**
      * Smoothly morphs the outer floating sheet card bounds whenever async content replaces
      * a loading placeholder or toggles collapsible sections (matching Add AI Provider feel).
+     * Uses ChangeBounds only (without Fade.OUT) so outgoing child views are never detached into
+     * wrapper.getOverlay() where they could overlap incoming views.
      */
     public void beginSmoothResizeTransition() {
         if (wrapper == null || MotionSystem.shouldReduceMotion(getContext())) {
             return;
         }
-        androidx.transition.TransitionSet set = new androidx.transition.TransitionSet()
-                .setOrdering(androidx.transition.TransitionSet.ORDERING_TOGETHER)
-                .addTransition(new androidx.transition.ChangeBounds()
-                        .setDuration(260L)
-                        .setInterpolator(MotionSystem.M3_EMPHASIZED_DECEL))
-                .addTransition(new androidx.transition.Fade(androidx.transition.Fade.IN | androidx.transition.Fade.OUT)
-                        .setDuration(190L)
-                        .setInterpolator(MotionSystem.M3_STANDARD_DECEL));
-        androidx.transition.TransitionManager.beginDelayedTransition(wrapper, set);
+        androidx.transition.TransitionManager.endTransitions(wrapper);
+        if (sheetContainerView instanceof ViewGroup) {
+            androidx.transition.TransitionManager.endTransitions((ViewGroup) sheetContainerView);
+        }
+        androidx.transition.ChangeBounds changeBounds = new androidx.transition.ChangeBounds();
+        changeBounds.setDuration(240L);
+        changeBounds.setInterpolator(MotionSystem.M3_EMPHASIZED_DECEL);
+        androidx.transition.TransitionManager.beginDelayedTransition(wrapper, changeBounds);
         if (ambientSnowView != null) {
             ambientSnowView.shakeOff(-55f);
-            sheetContainerView.postDelayed(this::refreshAmbientSnowObstacles, 280L);
+            sheetContainerView.postDelayed(this::refreshAmbientSnowObstacles, 260L);
         }
     }
 

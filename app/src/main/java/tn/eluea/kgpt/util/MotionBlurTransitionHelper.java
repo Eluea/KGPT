@@ -494,6 +494,7 @@ public final class MotionBlurTransitionHelper {
                 || (layoutContainer != null && MotionSystem.shouldReduceMotion(layoutContainer.getContext()));
 
         if (!reduce && layoutContainer != null) {
+            TransitionManager.endTransitions(layoutContainer);
             ChangeBounds cb = new ChangeBounds();
             cb.setDuration(BOUNDS_MORPH_MS);
             cb.setInterpolator(MotionSystem.M3_EMPHASIZED_DECEL);
@@ -545,6 +546,7 @@ public final class MotionBlurTransitionHelper {
         }
 
         if (layoutContainer != null && !MotionSystem.shouldReduceMotion(layoutContainer.getContext())) {
+            TransitionManager.endTransitions(layoutContainer);
             ChangeBounds cb = new ChangeBounds();
             cb.setDuration(BOUNDS_MORPH_MS);
             cb.setInterpolator(MotionSystem.M3_EMPHASIZED_DECEL);
@@ -581,32 +583,41 @@ public final class MotionBlurTransitionHelper {
             swapAction.run();
             return;
         }
-        androidx.transition.TransitionSet set = new androidx.transition.TransitionSet()
-                .setOrdering(androidx.transition.TransitionSet.ORDERING_TOGETHER)
-                .addTransition(new ChangeBounds()
-                        .setDuration(260L)
-                        .setInterpolator(MotionSystem.M3_EMPHASIZED_DECEL))
-                .addTransition(new androidx.transition.Fade(androidx.transition.Fade.IN | androidx.transition.Fade.OUT)
-                        .setDuration(190L)
-                        .setInterpolator(MotionSystem.M3_STANDARD_DECEL));
-        TransitionManager.beginDelayedTransition(layoutContainer, set);
+        TransitionManager.endTransitions(layoutContainer);
+        ChangeBounds cb = new ChangeBounds();
+        cb.setDuration(240L);
+        cb.setInterpolator(MotionSystem.M3_EMPHASIZED_DECEL);
+        TransitionManager.beginDelayedTransition(layoutContainer, cb);
         swapAction.run();
+        revealIncomingView(incomingView);
+    }
 
-        if (incomingView != null) {
-            float density = incomingView.getResources().getDisplayMetrics().density;
-            incomingView.animate().cancel();
-            incomingView.setAlpha(0.25f);
-            incomingView.setTranslationY(10f * density);
-            incomingView.setScaleX(0.985f);
-            incomingView.setScaleY(0.985f);
-            incomingView.animate()
-                    .alpha(1f)
-                    .translationY(0f)
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(250L)
-                    .setInterpolator(MotionSystem.M3_EMPHASIZED_DECEL)
-                    .start();
+    /**
+     * Reveals a newly shown sheet panel using M3 Emphasized Deceleration without starting
+     * a nested TransitionManager transition (safe to pair with {@code FloatingBottomSheet.beginSmoothResizeTransition()}).
+     */
+    public static void revealIncomingView(@Nullable View incomingView) {
+        if (incomingView == null) return;
+        incomingView.animate().cancel();
+        if (MotionSystem.shouldReduceMotion(incomingView.getContext())) {
+            incomingView.setAlpha(1f);
+            incomingView.setTranslationY(0f);
+            incomingView.setScaleX(1f);
+            incomingView.setScaleY(1f);
+            return;
         }
+        float density = incomingView.getResources().getDisplayMetrics().density;
+        incomingView.setAlpha(0f);
+        incomingView.setTranslationY(10f * density);
+        incomingView.setScaleX(0.985f);
+        incomingView.setScaleY(0.985f);
+        incomingView.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(240L)
+                .setInterpolator(MotionSystem.M3_EMPHASIZED_DECEL)
+                .start();
     }
 }
