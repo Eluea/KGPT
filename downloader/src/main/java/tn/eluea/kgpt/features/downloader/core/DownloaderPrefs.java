@@ -201,34 +201,53 @@ public class DownloaderPrefs {
     public static final String KEY_HOOK_YTMUSIC = "hook_ytmusic_native_download";
 
     public static boolean isYouTubeHookEnabled(Context context) {
-        if (context == null) return true;
-        try {
-            return tn.eluea.kgpt.provider.WorldReadablePrefs.getPrefs(context).getBoolean(KEY_HOOK_YOUTUBE, true);
-        } catch (Throwable e) {
-            return getPrefs(context).getBoolean(KEY_HOOK_YOUTUBE, true);
-        }
+        return readHookTogglePref(context, KEY_HOOK_YOUTUBE);
     }
 
     public static void setYouTubeHookEnabled(Context context, boolean enabled) {
-        getPrefs(context).edit().putBoolean(KEY_HOOK_YOUTUBE, enabled).apply();
-        try {
-            tn.eluea.kgpt.provider.WorldReadablePrefs.getPrefs(context).edit().putBoolean(KEY_HOOK_YOUTUBE, enabled).commit();
-        } catch (Throwable ignored) {}
+        writeHookTogglePref(context, KEY_HOOK_YOUTUBE, enabled);
     }
 
     public static boolean isYTMusicHookEnabled(Context context) {
-        if (context == null) return true;
-        try {
-            return tn.eluea.kgpt.provider.WorldReadablePrefs.getPrefs(context).getBoolean(KEY_HOOK_YTMUSIC, true);
-        } catch (Throwable e) {
-            return getPrefs(context).getBoolean(KEY_HOOK_YTMUSIC, true);
-        }
+        return readHookTogglePref(context, KEY_HOOK_YTMUSIC);
     }
 
     public static void setYTMusicHookEnabled(Context context, boolean enabled) {
-        getPrefs(context).edit().putBoolean(KEY_HOOK_YTMUSIC, enabled).apply();
+        writeHookTogglePref(context, KEY_HOOK_YTMUSIC, enabled);
+    }
+
+    private static boolean readHookTogglePref(Context context, String key) {
+        if (context == null) return true;
         try {
-            tn.eluea.kgpt.provider.WorldReadablePrefs.getPrefs(context).edit().putBoolean(KEY_HOOK_YTMUSIC, enabled).commit();
+            if (tn.eluea.kgpt.SPManager.isReady()) {
+                return tn.eluea.kgpt.SPManager.getInstance().getConfigClient().getBoolean(key, true);
+            }
+        } catch (Throwable ignored) {}
+        try {
+            return tn.eluea.kgpt.provider.WorldReadablePrefs.getPrefs(context).getBoolean(key, true);
+        } catch (Throwable e) {
+            return getPrefs(context).getBoolean(key, true);
+        }
+    }
+
+    private static void writeHookTogglePref(Context context, String key, boolean enabled) {
+        if (context == null) return;
+        getPrefs(context).edit().putBoolean(key, enabled).apply();
+        try {
+            if (tn.eluea.kgpt.SPManager.isReady()) {
+                tn.eluea.kgpt.SPManager.getInstance().getConfigClient().putBoolean(key, enabled);
+            } else {
+                tn.eluea.kgpt.provider.ConfigClient transientClient =
+                        new tn.eluea.kgpt.provider.ConfigClient(context, false);
+                try {
+                    transientClient.putBoolean(key, enabled);
+                } finally {
+                    transientClient.destroy();
+                }
+            }
+        } catch (Throwable ignored) {}
+        try {
+            tn.eluea.kgpt.provider.WorldReadablePrefs.getPrefs(context).edit().putBoolean(key, enabled).commit();
         } catch (Throwable ignored) {}
     }
 

@@ -40,7 +40,11 @@ public class YouTubeSearchEngine {
     private static final String TAG = "KGPT_YouTubeSearch";
     private static YouTubeSearchEngine instance;
 
-    private final ExecutorService executor = Executors.newFixedThreadPool(2);
+    private final ExecutorService executor = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "KGPT_YTSearch");
+        t.setDaemon(true);
+        return t;
+    });
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     public static class SearchResult {
@@ -124,83 +128,106 @@ public class YouTubeSearchEngine {
     private SearchResult searchInnerTube(String query, int targetCount, String continuationToken) throws Exception {
         URL url = new URL("https://www.youtube.com/youtubei/v1/search?prettyPrint=false");
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-        conn.setRequestMethod("POST");
-        conn.setConnectTimeout(10000);
-        conn.setReadTimeout(15000);
-        conn.setDoOutput(true);
-        conn.setDoInput(true);
-        conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
-        conn.setRequestProperty("X-YouTube-Client-Name", "1");
-        conn.setRequestProperty("X-YouTube-Client-Version", "2.20240101.01.00");
+        try {
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(15000);
+            conn.setDoOutput(true);
+            conn.setDoInput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+            conn.setRequestProperty("X-YouTube-Client-Name", "1");
+            conn.setRequestProperty("X-YouTube-Client-Version", "2.20240101.01.00");
 
-        JSONObject rootRequest = new JSONObject();
-        JSONObject context = new JSONObject();
-        JSONObject client = new JSONObject();
-        client.put("hl", "ar");
-        client.put("gl", "US");
-        client.put("clientName", "WEB");
-        client.put("clientVersion", "2.20240101.01.00");
-        context.put("client", client);
-        rootRequest.put("context", context);
+            JSONObject rootRequest = new JSONObject();
+            JSONObject context = new JSONObject();
+            JSONObject client = new JSONObject();
+            client.put("hl", "ar");
+            client.put("gl", "US");
+            client.put("clientName", "WEB");
+            client.put("clientVersion", "2.20240101.01.00");
+            context.put("client", client);
+            rootRequest.put("context", context);
 
-        if (continuationToken != null && !continuationToken.trim().isEmpty()) {
-            rootRequest.put("continuation", continuationToken.trim());
-        } else {
-            rootRequest.put("query", query);
-        }
-
-        byte[] postBytes = rootRequest.toString().getBytes(StandardCharsets.UTF_8);
-        try (OutputStream os = conn.getOutputStream()) {
-            os.write(postBytes);
-            os.flush();
-        }
-
-        int responseCode = conn.getResponseCode();
-        if (responseCode != HttpURLConnection.HTTP_OK) {
-            throw new Exception("InnerTube HTTP " + responseCode);
-        }
-
-        StringBuilder responseBuilder = new StringBuilder();
-        try (InputStream is = conn.getInputStream();
-             BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                responseBuilder.append(line);
+            if (continuationToken != null && !continuationToken.trim().isEmpty()) {
+                rootRequest.put("continuation", continuationToken.trim());
+            } else {
+                rootRequest.put("query", query);
             }
-        }
 
-        JSONObject json = new JSONObject(responseBuilder.toString());
-        List<MediaSearchItem> items = new ArrayList<>();
-        Set<String> seenIds = new HashSet<>();
-        String nextContinuation = null;
+            byte[] postBytes = rootRequest.toString().getBytes(StandardCharsets.UTF_8);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(postBytes);
+                os.flush();
+            }
 
-        if (json.has("contents")) {
-            JSONObject contents = json.optJSONObject("contents");
-            if (contents != null) {
-                JSONObject twoCol = contents.optJSONObject("twoColumnSearchResultsRenderer");
-                if (twoCol != null) {
-                    JSONObject primary = twoCol.optJSONObject("primaryContents");
-                    if (primary != null) {
-                        JSONObject sectionList = primary.optJSONObject("sectionListRenderer");
-                        if (sectionList != null) {
-                            JSONArray sectionContents = sectionList.optJSONArray("contents");
-                            if (sectionContents != null) {
-                                for (int i = 0; i < sectionContents.length(); i++) {
-                                    JSONObject section = sectionContents.optJSONObject(i);
-                                    if (section == null) continue;
+            int responseCode = conn.getResponseCode();
+            if (responseCode != HttpURLConnection.HTTP_OK) {
+                throw new Exception("InnerTube HTTP " + responseCode);
+            }
 
-                                    JSONObject itemSection = section.optJSONObject("itemSectionRenderer");
-                                    if (itemSection != null) {
-                                        JSONArray itemContents = itemSection.optJSONArray("contents");
-                                        if (itemContents != null) {
-                                            parseVideoRenderers(itemContents, items, seenIds, targetCount);
+            StringBuilder responseBuilder = new StringBuilder();
+            try (InputStream is = conn.getInputStream();
+                 BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    responseBuilder.append(line);
+                }
+            }
+
+            JSONObject json = new JSONObject(responseBuilder.toString());
+            List<MediaSearchItem> items = new ArrayList<>();
+            Set<String> seenIds = new HashSet<>();
+            String nextContinuation = null;
+
+            if (json.has("contents")) {
+                JSONObject contents = json.optJSONObject("contents");
+                if (contents != null) {
+                    JSONObject twoCol = contents.optJSONObject("twoColumnSearchResultsRenderer");
+                    if (twoCol != null) {
+                        JSONObject primary = twoCol.optJSONObject("primaryContents");
+                        if (primary != null) {
+                            JSONObject sectionList = primary.optJSONObject("sectionListRenderer");
+                            if (sectionList != null) {
+                                JSONArray sectionContents = sectionList.optJSONArray("contents");
+                                if (sectionContents != null) {
+                                    for (int i = 0; i < sectionContents.length(); i++) {
+                                        JSONObject section = sectionContents.optJSONObject(i);
+                                        if (section == null) continue;
+
+                                        JSONObject itemSection = section.optJSONObject("itemSectionRenderer");
+                                        if (itemSection != null) {
+                                            JSONArray itemContents = itemSection.optJSONArray("contents");
+                                            if (itemContents != null) {
+                                                parseVideoRenderers(itemContents, items, seenIds, targetCount);
+                                            }
+                                        }
+
+                                        JSONObject continuationItem = section.optJSONObject("continuationItemRenderer");
+                                        if (continuationItem != null) {
+                                            nextContinuation = extractContinuationToken(continuationItem);
                                         }
                                     }
-
-                                    JSONObject continuationItem = section.optJSONObject("continuationItemRenderer");
-                                    if (continuationItem != null) {
-                                        nextContinuation = extractContinuationToken(continuationItem);
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (json.has("onResponseReceivedCommands")) {
+                JSONArray commands = json.optJSONArray("onResponseReceivedCommands");
+                if (commands != null) {
+                    for (int c = 0; c < commands.length(); c++) {
+                        JSONObject cmd = commands.optJSONObject(c);
+                        if (cmd == null) continue;
+                        JSONObject appendAction = cmd.optJSONObject("appendContinuationItemsAction");
+                        if (appendAction != null) {
+                            JSONArray contItems = appendAction.optJSONArray("continuationItems");
+                            if (contItems != null) {
+                                parseVideoRenderers(contItems, items, seenIds, targetCount);
+                                for (int k = 0; k < contItems.length(); k++) {
+                                    JSONObject cItem = contItems.optJSONObject(k);
+                                    if (cItem != null && cItem.has("continuationItemRenderer")) {
+                                        nextContinuation = extractContinuationToken(cItem.optJSONObject("continuationItemRenderer"));
                                     }
                                 }
                             }
@@ -208,31 +235,12 @@ public class YouTubeSearchEngine {
                     }
                 }
             }
-        } else if (json.has("onResponseReceivedCommands")) {
-            JSONArray commands = json.optJSONArray("onResponseReceivedCommands");
-            if (commands != null) {
-                for (int c = 0; c < commands.length(); c++) {
-                    JSONObject cmd = commands.optJSONObject(c);
-                    if (cmd == null) continue;
-                    JSONObject appendAction = cmd.optJSONObject("appendContinuationItemsAction");
-                    if (appendAction != null) {
-                        JSONArray contItems = appendAction.optJSONArray("continuationItems");
-                        if (contItems != null) {
-                            parseVideoRenderers(contItems, items, seenIds, targetCount);
-                            for (int k = 0; k < contItems.length(); k++) {
-                                JSONObject cItem = contItems.optJSONObject(k);
-                                if (cItem != null && cItem.has("continuationItemRenderer")) {
-                                    nextContinuation = extractContinuationToken(cItem.optJSONObject("continuationItemRenderer"));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
-        boolean hasMore = (nextContinuation != null && !nextContinuation.isEmpty()) || items.size() > 5;
-        return new SearchResult(items, nextContinuation, hasMore);
+            boolean hasMore = (nextContinuation != null && !nextContinuation.isEmpty()) || items.size() > 5;
+            return new SearchResult(items, nextContinuation, hasMore);
+        } finally {
+            conn.disconnect();
+        }
     }
 
     private void parseVideoRenderers(JSONArray array, List<MediaSearchItem> items, Set<String> seenIds, int maxCount) {

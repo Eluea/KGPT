@@ -5,8 +5,6 @@ import android.os.Build;
 import android.provider.Settings;
 import android.view.WindowManager;
 
-import java.io.DataOutputStream;
-
 public class SystemBlurHelper {
 
     private static final String TAG = "KGPT_SystemBlurHelper";
@@ -58,25 +56,19 @@ public class SystemBlurHelper {
      */
     public static void enableSystemWindowBlurs(Context context) {
         if (context == null) return;
-        new Thread(() -> {
+        final Context appCtx = context.getApplicationContext();
+        AppExecutors.io().execute(() -> {
             try {
                 // 1. Try Settings.Global directly
                 try {
-                    Settings.Global.putInt(context.getContentResolver(), "disable_window_blurs", 0);
+                    Settings.Global.putInt(appCtx.getContentResolver(), "disable_window_blurs", 0);
                 } catch (Throwable ignored) {}
 
                 // 2. Try via Root shell if available
-                try {
-                    Process process = Runtime.getRuntime().exec("su");
-                    DataOutputStream os = new DataOutputStream(process.getOutputStream());
-                    os.writeBytes("settings put global disable_window_blurs 0\n");
-                    os.writeBytes("exit\n");
-                    os.flush();
-                    process.waitFor();
-                } catch (Throwable ignored) {}
+                RootShellHelper.runRootCommand("settings put global disable_window_blurs 0", 5_000L);
             } catch (Throwable t) {
                 Logger.log("Failed to enable system window blurs: " + t.getMessage());
             }
-        }).start();
+        });
     }
 }

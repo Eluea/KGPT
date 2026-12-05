@@ -45,9 +45,29 @@ public class TextSelectionHook {
     private static final int MENU_ID_TRANSLATE = MENU_ID_KGPT_BASE + 8;
 
     private static WeakReference<Context> appContextRef = new WeakReference<>(null);
+    private static WeakReference<Context> kgptPackageContextRef = new WeakReference<>(null);
     private static BroadcastReceiver resultReceiver;
-    private static boolean receiverRegistered = false;
-    private static WeakReference<TextView> currentTextViewRef = new WeakReference<>(null);
+    private static volatile boolean receiverRegistered = false;
+    private static final android.os.Handler MAIN_HANDLER = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final java.util.concurrent.ConcurrentHashMap<String, PendingTextRequest> PENDING_REQUESTS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long REQUEST_TTL_MS = 2 * 60 * 1000L;
+
+    private static final class PendingTextRequest {
+        final WeakReference<TextView> textViewRef;
+        final int selStart;
+        final int selEnd;
+        final String targetPackage;
+        final long createdAtMs;
+
+        PendingTextRequest(TextView tv, int selStart, int selEnd, String targetPackage) {
+            this.textViewRef = new WeakReference<>(tv);
+            this.selStart = selStart;
+            this.selEnd = selEnd;
+            this.targetPackage = targetPackage;
+            this.createdAtMs = System.currentTimeMillis();
+        }
+    }
 
     public static void hook(HookManager hookManager, ClassLoader classLoader) {
         log("TextSelectionHook initializing...");
@@ -114,14 +134,15 @@ public class TextSelectionHook {
             Menu menu = mode.getMenu();
             if (menu == null) return;
 
-            menu.add(Menu.NONE, MENU_ID_REPHRASE, 100, "✨ Rephrase");
-            menu.add(Menu.NONE, MENU_ID_FIX, 101, "🔧 Fix Errors");
-            menu.add(Menu.NONE, MENU_ID_IMPROVE, 102, "📝 Improve");
-            menu.add(Menu.NONE, MENU_ID_EXPAND, 103, "📖 Expand");
-            menu.add(Menu.NONE, MENU_ID_SHORTEN, 104, "✂️ Shorten");
-            menu.add(Menu.NONE, MENU_ID_FORMAL, 105, "👔 Formal");
-            menu.add(Menu.NONE, MENU_ID_CASUAL, 106, "👟 Casual");
-            menu.add(Menu.NONE, MENU_ID_TRANSLATE, 107, "🌐 Translate");
+            Context labelCtx = getKgptPackageContext(activity);
+            java.util.List<TextAction> actions = getConfiguredTextActions();
+            int order = 100;
+            for (TextAction action : actions) {
+                int menuId = actionToMenuId(action);
+                if (menuId == -1) continue;
+                String title = getLocalizedActionLabel(labelCtx, action);
+                menu.add(Menu.NONE, menuId, order++, title);
+            }
 
             // Force the mode to re-render its menu; without this, items added
             // after the floating popup was measured may not show up (the
@@ -138,9 +159,96 @@ public class TextSelectionHook {
         }
     }
 
-    private static void handleKGPTAction(TextView textView, int menuId) {
-        currentTextViewRef = new WeakReference<>(textView);
+    private static Context getKgptPackageContext(Context hostContext) {
+        Context cached = kgptPackageContextRef.get();
+        if (cached != null) return cached;
+        if (hostContext == null) return null;
+        try {
+            Context appCtx = hostContext.getApplicationContext();
+            Context base = appCtx != null ? appCtx : hostContext;
+            Context kgptCtx = base.createPackageContext("tn.eluea.kgpt", Context.CONTEXT_IGNORE_SECURITY);
+            kgptPackageContextRef = new WeakReference<>(kgptCtx);
+            return kgptCtx;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
 
+    private static java.util.List<TextAction> getConfiguredTextActions() {
+        java.util.List<TextAction> defaults = java.util.Arrays.asList(
+                TextAction.REPHRASE,
+                TextAction.FIX_ERRORS,
+                TextAction.IMPROVE,
+                TextAction.EXPAND,
+                TextAction.SHORTEN,
+                TextAction.FORMAL,
+                TextAction.CASUAL,
+                TextAction.TRANSLATE
+        );
+        try {
+            String rawJson = XposedConfigReader.getString("text_actions_list", null);
+            if (rawJson == null || rawJson.trim().isEmpty()) {
+                return defaults;
+            }
+            org.json.JSONArray arr = new org.json.JSONArray(rawJson);
+            java.util.Set<TextAction> configured = new java.util.HashSet<>();
+            for (int i = 0; i < arr.length(); i++) {
+                try {
+                    configured.add(TextAction.valueOf(arr.getString(i)));
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+            java.util.List<TextAction> ordered = new java.util.ArrayList<>();
+            for (TextAction candidate : defaults) {
+                if (configured.contains(candidate)) {
+                    ordered.add(candidate);
+                }
+            }
+            return ordered.isEmpty() ? defaults : ordered;
+        } catch (Throwable t) {
+            return defaults;
+        }
+    }
+
+    private static int actionToMenuId(TextAction action) {
+        if (action == null) return -1;
+        switch (action) {
+            case REPHRASE: return MENU_ID_REPHRASE;
+            case FIX_ERRORS: return MENU_ID_FIX;
+            case IMPROVE: return MENU_ID_IMPROVE;
+            case EXPAND: return MENU_ID_EXPAND;
+            case SHORTEN: return MENU_ID_SHORTEN;
+            case FORMAL: return MENU_ID_FORMAL;
+            case CASUAL: return MENU_ID_CASUAL;
+            case TRANSLATE: return MENU_ID_TRANSLATE;
+            default: return -1;
+        }
+    }
+
+    private static String getLocalizedActionLabel(Context kgptContext, TextAction action) {
+        if (kgptContext != null) {
+            try {
+                String resLabel = kgptContext.getString(action.labelRes);
+                if (resLabel != null && !resLabel.trim().isEmpty()) {
+                    return resLabel;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        switch (action) {
+            case REPHRASE: return "Rephrase";
+            case FIX_ERRORS: return "Fix Errors";
+            case IMPROVE: return "Improve";
+            case EXPAND: return "Expand";
+            case SHORTEN: return "Shorten";
+            case FORMAL: return "Formal";
+            case CASUAL: return "Casual";
+            case TRANSLATE: return "Translate";
+            default: return action.name();
+        }
+    }
+
+    private static void handleKGPTAction(TextView textView, int menuId) {
         int start = textView.getSelectionStart();
         int end = textView.getSelectionEnd();
 
@@ -152,22 +260,42 @@ public class TextSelectionHook {
         CharSequence text = textView.getText();
         if (text == null) return;
 
-        String selectedText = text.subSequence(Math.min(start, end), Math.max(start, end)).toString();
+        int selStart = Math.min(start, end);
+        int selEnd = Math.max(start, end);
+        String selectedText = text.subSequence(selStart, selEnd).toString();
         if (selectedText.isEmpty()) return;
-
-        capturedSelection[0] = Math.min(start, end);
-        capturedSelection[1] = Math.max(start, end);
 
         TextAction action = menuIdToAction(menuId);
         if (action == null) return;
 
         Context context = textView.getContext();
-        // Target echo: the response carries the requesting package so every
-        // hooked process can ignore responses not meant for it (all hooked
-        // processes receive the implicit broadcast).
-        targetPackage = context.getPackageName();
+        String targetPackage = context.getPackageName();
+        String token = java.util.UUID.randomUUID().toString();
+        pruneExpiredRequests();
+        PENDING_REQUESTS.put(token, new PendingTextRequest(textView, selStart, selEnd, targetPackage));
+
         registerResultReceiver(context);
-        launchTextAction(context, action, selectedText, targetPackage);
+        launchTextAction(context, action, selectedText, targetPackage, token);
+    }
+
+    private static void pruneExpiredRequests() {
+        long now = System.currentTimeMillis();
+        java.util.Iterator<java.util.Map.Entry<String, PendingTextRequest>> it =
+                PENDING_REQUESTS.entrySet().iterator();
+        while (it.hasNext()) {
+            PendingTextRequest req = it.next().getValue();
+            if (req == null || (now - req.createdAtMs) > REQUEST_TTL_MS || req.textViewRef.get() == null) {
+                it.remove();
+            }
+        }
+        while (PENDING_REQUESTS.size() > 16) {
+            java.util.Iterator<String> keyIt = PENDING_REQUESTS.keySet().iterator();
+            if (keyIt.hasNext()) {
+                PENDING_REQUESTS.remove(keyIt.next());
+            } else {
+                break;
+            }
+        }
     }
 
     private static TextAction menuIdToAction(int menuId) {
@@ -184,67 +312,76 @@ public class TextSelectionHook {
         }
     }
 
-    private static volatile String targetPackage = null;
-    // Offsets captured at REQUEST time — re-reading at response time broke
-    // replacement when the caret moved during the AI round trip.
-    private static final int[] capturedSelection = {-1, -1};
-
-    private static void launchTextAction(Context context, TextAction action, String selectedText, String targetPackage) {
+    private static void launchTextAction(Context context, TextAction action,
+                                         String selectedText, String targetPackage, String requestToken) {
         try {
             Intent intent = new Intent("tn.eluea.kgpt.TEXT_ACTION_REQUEST");
             intent.putExtra("action", action.name());
             intent.putExtra("text", selectedText);
             intent.putExtra("target_package", targetPackage);
+            intent.putExtra("request_token", requestToken);
             intent.setPackage("tn.eluea.kgpt");
             context.sendBroadcast(intent);
 
             log("Sent text action request: " + action.name());
         } catch (Throwable t) {
+            PENDING_REQUESTS.remove(requestToken);
             log("Failed to send text action: " + t.getMessage());
         }
     }
 
-    private static void registerResultReceiver(Context context) {
+    private static synchronized void registerResultReceiver(Context context) {
         if (receiverRegistered || context == null) return;
+
+        Context regCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        appContextRef = new WeakReference<>(regCtx);
 
         try {
             resultReceiver = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context ctx, Intent intent) {
-                    if ("tn.eluea.kgpt.TEXT_ACTION_RESPONSE".equals(intent.getAction())) {
-                        // Ignore responses addressed to other hooked processes
-                        String tgt = intent.getStringExtra("target_package");
-                        if (tgt != null && !tgt.equals(ctx.getPackageName())) return;
-                        String result = intent.getStringExtra("result");
-                        if (result != null && currentTextViewRef.get() != null) {
-                            replaceSelectedText(result);
-                        }
+                    if (intent == null || !"tn.eluea.kgpt.TEXT_ACTION_RESPONSE".equals(intent.getAction())) {
+                        return;
+                    }
+                    // Verify echoed per-request token to prevent cross-request mixups and spoofed commits
+                    String token = intent.getStringExtra("request_token");
+                    if (token == null) return;
+                    PendingTextRequest req = PENDING_REQUESTS.remove(token);
+                    if (req == null) return;
+
+                    String tgt = intent.getStringExtra("target_package");
+                    String myPkg = ctx != null ? ctx.getPackageName() : req.targetPackage;
+                    if (tgt != null && myPkg != null && !tgt.equals(myPkg)) return;
+
+                    String result = intent.getStringExtra("result");
+                    if (result != null && req.textViewRef.get() != null) {
+                        replaceSelectedText(req, result);
                     }
                 }
             };
 
             IntentFilter filter = new IntentFilter("tn.eluea.kgpt.TEXT_ACTION_RESPONSE");
             androidx.core.content.ContextCompat.registerReceiver(
-                    context, resultReceiver, filter, androidx.core.content.ContextCompat.RECEIVER_EXPORTED);
+                    regCtx, resultReceiver, filter, androidx.core.content.ContextCompat.RECEIVER_EXPORTED);
             receiverRegistered = true;
-            log("Result receiver registered");
+            log("Result receiver registered on ApplicationContext");
         } catch (Throwable t) {
             log("Failed to register receiver: " + t.getMessage());
         }
     }
 
-    private static void replaceSelectedText(String newText) {
-        TextView textView = currentTextViewRef.get();
+    private static void replaceSelectedText(PendingTextRequest req, String newText) {
+        TextView textView = req.textViewRef.get();
         if (textView == null) return;
 
-        new Handler(Looper.getMainLooper()).post(() -> {
+        MAIN_HANDLER.post(() -> {
             try {
-                TextView currentTv = currentTextViewRef.get();
+                TextView currentTv = req.textViewRef.get();
                 if (currentTv == null) return;
 
                 // Prefer offsets captured when the action was requested
-                int start = capturedSelection[0];
-                int end = capturedSelection[1];
+                int start = req.selStart;
+                int end = req.selEnd;
                 if (start < 0 || end < 0) {
                     start = currentTv.getSelectionStart();
                     end = currentTv.getSelectionEnd();
@@ -253,10 +390,9 @@ public class TextSelectionHook {
                 if (start >= 0 && end >= 0 && start != end) {
                     CharSequence text = currentTv.getText();
                     if (text instanceof android.text.Editable) {
-                        ((android.text.Editable) text).replace(
-                                Math.min(start, end),
-                                Math.max(start, end),
-                                newText);
+                        int safeStart = Math.max(0, Math.min(Math.min(start, end), text.length()));
+                        int safeEnd = Math.max(safeStart, Math.min(Math.max(start, end), text.length()));
+                        ((android.text.Editable) text).replace(safeStart, safeEnd, newText);
                         log("Replaced text successfully");
                     }
                 }

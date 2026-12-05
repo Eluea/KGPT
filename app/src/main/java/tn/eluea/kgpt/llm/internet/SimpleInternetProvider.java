@@ -35,51 +35,63 @@ public class SimpleInternetProvider implements InternetProvider {
     public InputStream sendRequest(HttpURLConnection con, String body, InternetRequestListener irl) throws IOException {
         Log.d(TAG, "Sending direct HTTPS request to " + con.getURL());
 
-        con.setConnectTimeout(20_000);
-        con.setReadTimeout(60_000);
+        try {
+            con.setConnectTimeout(20_000);
+            con.setReadTimeout(60_000);
 
-        if (body != null) {
-            con.setDoOutput(true);
-            byte[] input = body.getBytes(StandardCharsets.UTF_8);
-            try (OutputStream os = con.getOutputStream()) {
-                os.write(input, 0, input.length);
+            if (body != null) {
+                con.setDoOutput(true);
+                byte[] input = body.getBytes(StandardCharsets.UTF_8);
+                try (OutputStream os = con.getOutputStream()) {
+                    os.write(input, 0, input.length);
+                }
             }
-        }
 
-        int responseCode = con.getResponseCode();
-        Log.d(TAG, "Direct HTTPS response code = " + responseCode);
-        irl.onRequestStatusCode(responseCode);
+            int responseCode = con.getResponseCode();
+            Log.d(TAG, "Direct HTTPS response code = " + responseCode);
+            irl.onRequestStatusCode(responseCode);
 
-        PipedInputStream inputStream = new PipedInputStream(65536);
-        PipedOutputStream outputStream = new PipedOutputStream(inputStream);
+            PipedInputStream inputStream = new PipedInputStream(65536);
+            PipedOutputStream outputStream = new PipedOutputStream(inputStream);
 
-        final InputStream responseStream = (responseCode >= 200 && responseCode < 300)
-                ? con.getInputStream()
-                : con.getErrorStream();
+            final InputStream responseStream = (responseCode >= 200 && responseCode < 300)
+                    ? con.getInputStream()
+                    : con.getErrorStream();
 
-        executor.execute(() -> {
-            try {
-                if (responseStream != null) {
-                    try (BufferedReader reader = new BufferedReader(
-                            new InputStreamReader(responseStream, StandardCharsets.UTF_8))) {
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            outputStream.write((line + System.lineSeparator()).getBytes(StandardCharsets.UTF_8));
-                            outputStream.flush();
+            executor.execute(() -> {
+                try {
+                    if (responseStream != null) {
+                        try (BufferedReader reader = new BufferedReader(
+                                new InputStreamReader(responseStream, StandardCharsets.UTF_8))) {
+                            String line;
+                            while ((line = reader.readLine()) != null) {
+                                outputStream.write((line + System.lineSeparator()).getBytes(StandardCharsets.UTF_8));
+                                outputStream.flush();
+                            }
                         }
                     }
+                } catch (IOException e) {
+                    Log.e(TAG, "Error streaming response: " + e.getMessage());
+                } finally {
+                    try {
+                        outputStream.close();
+                    } catch (IOException ignored) {
+                    }
+                    try {
+                        con.disconnect();
+                    } catch (Throwable ignored) {
+                    }
+                    irl.onRequestComplete();
                 }
-            } catch (IOException e) {
-                Log.e(TAG, "Error streaming response: " + e.getMessage());
-            } finally {
-                try {
-                    outputStream.close();
-                } catch (IOException ignored) {
-                }
-                irl.onRequestComplete();
-            }
-        });
+            });
 
-        return inputStream;
+            return inputStream;
+        } catch (IOException | RuntimeException | Error t) {
+            try {
+                con.disconnect();
+            } catch (Throwable ignored) {
+            }
+            throw t;
+        }
     }
 }

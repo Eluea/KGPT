@@ -29,10 +29,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 
-import java.io.BufferedReader;
-import java.io.DataOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -41,6 +38,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import tn.eluea.kgpt.BuildConfig;
+import tn.eluea.kgpt.util.RootShellHelper;
 
 public class LogExporter {
 
@@ -62,24 +60,9 @@ public class LogExporter {
      * @return true if root access was granted
      */
     public boolean requestRootAccess() {
-        try {
-            Process process = Runtime.getRuntime().exec("su");
-            DataOutputStream os = new DataOutputStream(process.getOutputStream());
-            os.writeBytes("id\n");
-            os.writeBytes("exit\n");
-            os.flush();
-
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-            String line = reader.readLine();
-            reader.close();
-
-            int exitCode = process.waitFor();
-            hasRootAccess = (exitCode == 0 && line != null && line.contains("uid=0"));
-            return hasRootAccess;
-        } catch (Exception e) {
-            hasRootAccess = false;
-            return false;
-        }
+        RootShellHelper.CommandResult res = RootShellHelper.runRootCommand("id", 5_000L);
+        hasRootAccess = res.isSuccess() && res.output.contains("uid=0");
+        return hasRootAccess;
     }
 
     public boolean hasRootAccess() {
@@ -188,6 +171,16 @@ public class LogExporter {
             logs.append("1. Open LSPosed Manager\n");
             logs.append("2. Go to Logs section\n");
             logs.append("3. Export verbose logs\n");
+        }
+
+        if (hasRootAccess) {
+            String lspdDaemonLogs = executeRootCommand(
+                    "for f in /data/adb/lspd/log/modules*.log /data/adb/lspd/log/all*.log /data/adb/lspd/log.old/modules*.log; "
+                            + "do [ -r \"$f\" ] && echo \"--- $f ---\" && tail -n 500 \"$f\"; done");
+            if (lspdDaemonLogs != null && !lspdDaemonLogs.trim().isEmpty()) {
+                logs.append("\n\n=== LSPosed Daemon Log Files (/data/adb/lspd/log) ===\n");
+                logs.append(lspdDaemonLogs);
+            }
         }
 
         addZipEntry(zos, "xposed_logs.txt", logs.toString());
@@ -361,13 +354,18 @@ public class LogExporter {
     }
 
     private void addSettingsDump(ZipOutputStream zos) throws IOException {
+        BackupManager bm = null;
         try {
-            BackupManager bm = new BackupManager(context);
+            bm = new BackupManager(context);
             // reused log, createBackup() already dumps everything except API keys
             String json = bm.createBackup();
             addZipEntry(zos, "settings_backup.json", json);
         } catch (Exception e) {
             addZipEntry(zos, "settings_backup_error.txt", "Error dumping settings: " + e.getMessage());
+        } finally {
+            if (bm != null) {
+                bm.destroy();
+            }
         }
     }
 
@@ -379,46 +377,22 @@ public class LogExporter {
     }
 
     private String executeCommand(String command) {
-        try {
-            Process process = Runtime.getRuntime().exec(new String[] { "sh", "-c", command });
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-            StringBuilder output = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                output.append(line).append("\n");
-            }
-            reader.close();
-            process.waitFor();
-            return output.toString();
-        } catch (Exception e) {
-            return "Error executing command: " + e.getMessage();
+        RootShellHelper.CommandResult res = RootShellHelper.runShellCommand(command, 8_000L);
+        if (res.error != null) {
+            return "Error executing command: " + res.error;
         }
+        return res.output;
     }
 
     private String executeRootCommand(String command) {
         if (!hasRootAccess) {
             return executeCommand(command);
         }
-
-        try {
-            Process process = Runtime.getRuntime().exec("su");
-            DataOutputStream os = new DataOutputStream(process.getOutputStream());
-            os.writeBytes(command + "\n");
-            os.writeBytes("exit\n");
-            os.flush();
-
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-            StringBuilder output = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                output.append(line).append("\n");
-            }
-            reader.close();
-            process.waitFor();
-            return output.toString();
-        } catch (Exception e) {
-            return "Error executing root command: " + e.getMessage();
+        RootShellHelper.CommandResult res = RootShellHelper.runRootCommand(command, 10_000L);
+        if (res.error != null) {
+            return "Error executing root command: " + res.error;
         }
+        return res.output;
     }
 
     public static class ExportResult {

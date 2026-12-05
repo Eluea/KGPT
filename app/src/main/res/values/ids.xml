@@ -6,4 +6,6 @@
     <item name="tag_last_blur_step" type="id" />
     <item name="tag_tab_animator" type="id" />
     <item name="tag_tab_prev_layer" type="id" />
+    <item name="tag_snow_scroll_hooked" type="id" />
+    <item name="tag_snow_prev_scroll_y" type="id" />
 </resources>

@@ -46,6 +46,7 @@ public class SparkleView extends View {
     private ValueAnimator animator;
     private int sparkleColor;
     private boolean isAnimating = false;
+    private boolean wantAnimate = false;
 
     public SparkleView(Context context) {
         super(context);
@@ -73,7 +74,18 @@ public class SparkleView extends View {
     }
 
     public void startAnimation() {
-        if (isAnimating) return;
+        wantAnimate = true;
+        resumeAnimationIfVisible();
+    }
+
+    private void resumeAnimationIfVisible() {
+        if (!wantAnimate || isAnimating) return;
+        if (!isAttachedToWindow()
+                || getVisibility() != VISIBLE
+                || getWindowVisibility() != VISIBLE
+                || tn.eluea.kgpt.util.MotionSystem.shouldReduceMotion(getContext())) {
+            return;
+        }
         isAnimating = true;
 
         // Initialize particles
@@ -90,12 +102,17 @@ public class SparkleView extends View {
         animator.start();
     }
 
-    public void stopAnimation() {
+    private void pauseAnimation() {
         isAnimating = false;
         if (animator != null) {
             animator.cancel();
             animator = null;
         }
+    }
+
+    public void stopAnimation() {
+        wantAnimate = false;
+        pauseAnimation();
         particles.clear();
         invalidate();
     }
@@ -223,9 +240,35 @@ public class SparkleView extends View {
     }
 
     @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        resumeAnimationIfVisible();
+    }
+
+    @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         stopAnimation();
+    }
+
+    @Override
+    protected void onVisibilityChanged(@androidx.annotation.NonNull View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == VISIBLE) {
+            resumeAnimationIfVisible();
+        } else {
+            pauseAnimation();
+        }
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE) {
+            resumeAnimationIfVisible();
+        } else {
+            pauseAnimation();
+        }
     }
 
     private static class Particle {

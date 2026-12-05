@@ -26,6 +26,8 @@ public class DialogActivity extends AppCompatActivity {
         super.attachBaseContext(tn.eluea.kgpt.util.LocaleHelper.onAttach(newBase));
     }
 
+    private ConfigContainer mConfig;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         tn.eluea.kgpt.util.MaterialYouManager.getInstance(this).applyTheme(this);
@@ -43,13 +45,11 @@ public class DialogActivity extends AppCompatActivity {
         // Initialize ConfigContainer
         ConfigContainer config = new ConfigContainer();
         config.initClient(this);
+        mConfig = config;
 
-        // Populate ConfigContainer from extras (if available)
-        // This ensures the initial state matches what the requester (e.g. UiInteractor)
-        // provided.
-        // Even if DialogBox safeguards data from Provider, using the Intent data first
-        // is often faster/expected.
-
+        // Keep selectedModel hint from caller, but leave languageModelsConfig null
+        // so DialogBox.safeguardModelData() ALWAYS reads authoritative API keys
+        // and fields from ConfigProvider rather than stale keyboard snapshots.
         if (extras.containsKey(UiInteractor.EXTRA_CONFIG_SELECTED_MODEL)) {
             try {
                 config.selectedModel = LanguageModel
@@ -57,10 +57,6 @@ public class DialogActivity extends AppCompatActivity {
             } catch (Exception e) {
                 android.util.Log.w("DialogActivity", "Invalid selected model extra: " + e.getMessage());
             }
-        }
-
-        if (extras.containsKey(UiInteractor.EXTRA_CONFIG_LANGUAGE_MODEL)) {
-            config.languageModelsConfig = extras.getBundle(UiInteractor.EXTRA_CONFIG_LANGUAGE_MODEL);
         }
 
         if (extras.containsKey(UiInteractor.EXTRA_COMMAND_LIST)) {
@@ -78,7 +74,8 @@ public class DialogActivity extends AppCompatActivity {
         }
 
         if (extras.containsKey(UiInteractor.EXTRA_OTHER_SETTINGS)) {
-            config.otherExtras = extras.getBundle(UiInteractor.EXTRA_OTHER_SETTINGS);
+            Bundle extraOther = extras.getBundle(UiInteractor.EXTRA_OTHER_SETTINGS);
+            config.otherExtras = extraOther != null ? extraOther : new Bundle();
         }
 
         if (extras.containsKey(UiInteractor.EXTRA_COMMAND_INDEX)) {
@@ -98,6 +95,15 @@ public class DialogActivity extends AppCompatActivity {
         // Show Dialog
         DialogBoxManager manager = new DialogBoxManager(this, extras, config);
         manager.showDialog(type);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (mConfig != null) {
+            mConfig.destroy();
+            mConfig = null;
+        }
+        super.onDestroy();
     }
     
     /**

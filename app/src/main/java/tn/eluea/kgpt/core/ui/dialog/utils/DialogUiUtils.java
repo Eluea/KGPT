@@ -252,15 +252,17 @@ public class DialogUiUtils {
         int colorUncheckedTrack = context.getColor(R.color.switch_track_unchecked);
 
         // Thumb tints
-        // Checked: White (usually)
+        // Checked: theme colorOnPrimary (dark contrast in dark mode, white fallback in light mode)
         // Unchecked: Grey
+        int colorCheckedThumb = com.google.android.material.color.MaterialColors.getColor(
+                context, com.google.android.material.R.attr.colorOnPrimary, Color.WHITE);
         int[][] states = new int[][] {
                 new int[] { android.R.attr.state_checked },
                 new int[] { -android.R.attr.state_checked }
         };
 
         int[] thumbColors = new int[] {
-                Color.WHITE,
+                colorCheckedThumb,
                 colorUncheckedThumb
         };
 

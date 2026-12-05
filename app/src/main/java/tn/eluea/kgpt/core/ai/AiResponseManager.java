@@ -77,41 +77,49 @@ public class AiResponseManager implements GenerativeAIListener {
 
         this.lastPrompt = prompt;
 
-        if (mAIController.needModelClient()) {
-            if (UiInteractor.getInstance().showChoseModelDialog()) {
-                Context ctx = UiInteractor.getInstance().getContext();
-                String msg = "Chose and configure your language model";
-                if (ctx != null) {
-                    try {
-                        msg = ctx.getString(R.string.choose_model_message);
-                    } catch (Exception e) {
-                        // Fallback
-                    }
-                }
-                UiInteractor.getInstance().toastLong(msg);
-            }
-            return;
-        }
+        // Sync from authoritative store off the main thread BEFORE rejecting on missing
+        // model client or API key so a key saved in KGPT never stays masked by stale
+        // boot/in-memory controller state.
+        aiExecutor.execute(() -> {
+            mAIController.syncLatestConfigFromStore();
 
-        if (mAIController.needApiKey()) {
-            if (UiInteractor.getInstance().showChoseModelDialog()) {
-                Context ctx = UiInteractor.getInstance().getContext();
-                String label = mAIController.getLanguageModel().label;
-                String msg = label + " is Missing API Key";
-                if (ctx != null) {
-                    try {
-                        msg = ctx.getString(R.string.missing_api_key_message, label);
-                    } catch (Exception e) {
-                        // Fallback
+            if (mAIController.needModelClient()) {
+                UiInteractor.getInstance().post(() -> {
+                    if (UiInteractor.getInstance().showChoseModelDialog()) {
+                        Context ctx = UiInteractor.getInstance().getContext();
+                        String msg = "Chose and configure your language model";
+                        if (ctx != null) {
+                            try {
+                                msg = ctx.getString(R.string.choose_model_message);
+                            } catch (Exception ignored) {
+                            }
+                        }
+                        UiInteractor.getInstance().toastLong(msg);
                     }
-                }
-                UiInteractor.getInstance().toastLong(msg);
+                });
+                return;
             }
-            return;
-        }
 
-        // Use thread pool instead of creating new threads
-        aiExecutor.execute(() -> mAIController.generateResponse(prompt, systemMessage));
+            if (mAIController.needApiKey()) {
+                UiInteractor.getInstance().post(() -> {
+                    if (UiInteractor.getInstance().showChoseModelDialog()) {
+                        Context ctx = UiInteractor.getInstance().getContext();
+                        String label = mAIController.getLanguageModel().label;
+                        String msg = label + " is Missing API Key";
+                        if (ctx != null) {
+                            try {
+                                msg = ctx.getString(R.string.missing_api_key_message, label);
+                            } catch (Exception ignored) {
+                            }
+                        }
+                        UiInteractor.getInstance().toastLong(msg);
+                    }
+                });
+                return;
+            }
+
+            mAIController.generateResponse(prompt, systemMessage);
+        });
     }
 
     public void setTextActionMode(boolean enabled, String selectedText) {

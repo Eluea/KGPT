@@ -151,8 +151,6 @@ public class UpdateChecker {
 
         String downloadUrl = null;
         long fileSize = 0;
-        String fallbackApkUrl = null;
-        long fallbackApkSize = 0;
 
         for (int i = 0; i < assets.length(); i++) {
             JSONObject asset = assets.getJSONObject(i);
@@ -161,25 +159,20 @@ public class UpdateChecker {
             if (!lower.endsWith(".apk")) {
                 continue;
             }
-            String url = asset.optString("browser_download_url", null);
-            long size = asset.optLong("size", 0);
-            if (lower.contains("split-downloader") || lower.startsWith("downloader-")) {
-                if (fallbackApkUrl == null) {
-                    fallbackApkUrl = url;
-                    fallbackApkSize = size;
-                }
+            // Never promote a feature split APK (e.g. split-downloader) to main app update APK
+            if (lower.contains("split-downloader")
+                    || lower.startsWith("downloader-")
+                    || lower.contains("-split-")) {
                 continue;
             }
+            String url = asset.optString("browser_download_url", null);
+            long size = asset.optLong("size", 0);
             downloadUrl = url;
             fileSize = size;
             Log.d(TAG, "Found APK: " + name + " (" + fileSize + " bytes)");
             if (lower.startsWith("kgpt-release")) {
                 break;
             }
-        }
-        if (downloadUrl == null && fallbackApkUrl != null) {
-            downloadUrl = fallbackApkUrl;
-            fileSize = fallbackApkSize;
         }
 
         if (downloadUrl == null) {
@@ -231,21 +224,81 @@ public class UpdateChecker {
     }
 
     /**
-     * Parse version string to version code (e.g., "v4.1.0" -> 4010)
+     * Parse version string to a deterministic integer score without patch-overflow.
+     * Supports up to 999 per segment (e.g. "v4.2.3" -> 4002003).
      */
     private int parseVersionCode(String versionTag) {
         try {
-            String clean = versionTag.replaceAll("[^0-9.]", "");
-            String[] parts = clean.split("\\.");
-
-            int major = parts.length > 0 ? Integer.parseInt(parts[0]) : 0;
-            int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
-            int patch = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
-
-            return major * 1000 + minor * 10 + patch;
+            int[] parts = parseNumericSegments(versionTag);
+            int major = Math.min(999, parts.length > 0 ? parts[0] : 0);
+            int minor = Math.min(999, parts.length > 1 ? parts[1] : 0);
+            int patch = Math.min(999, parts.length > 2 ? parts[2] : 0);
+            return major * 1_000_000 + minor * 1_000 + patch;
         } catch (Exception e) {
             return 0;
         }
+    }
+
+    private static int[] parseNumericSegments(String versionTag) {
+        if (versionTag == null) return new int[]{0};
+        String trimmed = versionTag.trim().replaceFirst("^[vV]+", "");
+        // Separate pre-release suffix (-alpha, -beta, -rc...) before splitting numeric core
+        int dashIdx = trimmed.indexOf('-');
+        String core = dashIdx >= 0 ? trimmed.substring(0, dashIdx) : trimmed;
+        String clean = core.replaceAll("[^0-9.]", "");
+        if (clean.isEmpty()) return new int[]{0};
+        String[] rawParts = clean.split("\\.");
+        int[] nums = new int[rawParts.length];
+        for (int i = 0; i < rawParts.length; i++) {
+            try {
+                nums[i] = rawParts[i].isEmpty() ? 0 : Integer.parseInt(rawParts[i]);
+            } catch (NumberFormatException e) {
+                nums[i] = 0;
+            }
+        }
+        return nums;
+    }
+
+    private static int preReleaseRank(String versionTag) {
+        if (versionTag == null) return 100;
+        int dashIdx = versionTag.indexOf('-');
+        if (dashIdx < 0) return 100; // stable release > any pre-release
+        String pre = versionTag.substring(dashIdx + 1).toLowerCase(java.util.Locale.ROOT);
+        if (pre.startsWith("rc")) return 30;
+        if (pre.startsWith("beta")) return 20;
+        if (pre.startsWith("alpha")) return 10;
+        return 1;
+    }
+
+    /**
+     * Compare two semantic version strings segment-by-segment.
+     * Returns > 0 if remoteVersion > currentVersion, 0 if equal, < 0 if older.
+     */
+    public static int compareVersions(String remoteVersion, String currentVersion) {
+        int[] remoteParts = parseNumericSegments(remoteVersion);
+        int[] currentParts = parseNumericSegments(currentVersion);
+        int maxLen = Math.max(remoteParts.length, currentParts.length);
+        for (int i = 0; i < maxLen; i++) {
+            int r = i < remoteParts.length ? remoteParts[i] : 0;
+            int c = i < currentParts.length ? currentParts[i] : 0;
+            if (r != c) {
+                return Integer.compare(r, c);
+            }
+        }
+        return Integer.compare(preReleaseRank(remoteVersion), preReleaseRank(currentVersion));
+    }
+
+    /**
+     * Compare version strings using full semantic segment comparison.
+     */
+    public static boolean isVersionNewer(String remoteVersion, String currentVersion) {
+        if (remoteVersion == null || remoteVersion.trim().isEmpty()) {
+            return false;
+        }
+        if (currentVersion == null || currentVersion.trim().isEmpty()) {
+            return true;
+        }
+        return compareVersions(remoteVersion, currentVersion) > 0;
     }
 
     /**
@@ -254,13 +307,9 @@ public class UpdateChecker {
     private boolean isNewerVersion(String remoteVersion) {
         try {
             String currentVersion = BuildConfig.VERSION_NAME;
-
-            int currentCode = parseVersionCode(currentVersion);
-            int remoteCode = parseVersionCode(remoteVersion);
-
-            Log.d(TAG, "Version comparison: current=" + currentCode + ", remote=" + remoteCode);
-
-            return remoteCode > currentCode;
+            boolean newer = isVersionNewer(remoteVersion, currentVersion);
+            Log.d(TAG, "Version comparison: current=" + currentVersion + ", remote=" + remoteVersion + ", newer=" + newer);
+            return newer;
         } catch (Exception e) {
             Log.e(TAG, "Error comparing versions", e);
             return false;

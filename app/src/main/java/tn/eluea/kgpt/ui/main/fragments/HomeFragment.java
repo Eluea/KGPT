@@ -70,6 +70,10 @@ public class HomeFragment extends Fragment {
     private static final String ACTION_MODULE_STATUS_PING = "tn.eluea.kgpt.ACTION_MODULE_STATUS_PING";
     private static final String ACTION_MODULE_STATUS_PONG = "tn.eluea.kgpt.ACTION_MODULE_STATUS_PONG";
 
+    private static final long LIVE_PONG_VALIDITY_MS = 5_000L;
+    private static volatile String sPendingPingNonce = null;
+    private static volatile long sPendingPingSentMs = 0L;
+
     private boolean pongReceiverRegistered = false;
     private final android.content.BroadcastReceiver pongReceiver = new android.content.BroadcastReceiver() {
         @Override
@@ -78,11 +82,18 @@ public class HomeFragment extends Fragment {
                 return;
             }
             long now = System.currentTimeMillis();
+            String pongNonce = intent.getStringExtra("nonce");
+            String expectedNonce = sPendingPingNonce;
+            boolean nonceMatches = expectedNonce != null && expectedNonce.equals(pongNonce);
+            boolean withinRoundWindow = sPendingPingSentMs > 0L
+                    && (now - sPendingPingSentMs) >= 0L
+                    && (now - sPendingPingSentMs) < LIVE_PONG_VALIDITY_MS;
+            if (!nonceMatches && !withinRoundWindow) {
+                return;
+            }
             sLastLivePongMs = now;
             if (SPManager.isReady()) {
                 String pkg = intent.getStringExtra("pkg");
-                SPManager.getInstance().getConfigClient()
-                        .putString("module_activation_heartbeat", String.valueOf(now));
                 if (pkg != null && !pkg.isEmpty()) {
                     SPManager.getInstance().getConfigClient()
                             .putString("module_activation_process", pkg);
@@ -94,6 +105,7 @@ public class HomeFragment extends Fragment {
 
     private final Runnable onBind = () -> {
         isServiceBoundActive = true;
+        sXposedService = tn.eluea.kgpt.util.LSPosedHelper.getService();
         HomeFragment inst = sCurrentInstance.get();
         if (inst != null && inst.isAdded() && inst.getActivity() != null) {
             inst.getActivity().runOnUiThread(inst::updateUI);
@@ -102,16 +114,17 @@ public class HomeFragment extends Fragment {
     private final Runnable onDeath = () -> {
         isServiceBoundActive = false;
         sXposedService = null;
+        sLastLivePongMs = 0L;
+        sPendingPingNonce = null;
         HomeFragment inst = sCurrentInstance.get();
         if (inst != null && inst.isAdded() && inst.getActivity() != null) {
             inst.getActivity().runOnUiThread(inst::updateUI);
         }
     };
 
-
-
     // Module status states
     private static final int STATUS_NOT_ACTIVE = 0;
+    private static final int STATUS_SCOPE_MISSING = 1;
     private static final int STATUS_ACTIVE = 2;
 
     private LinearLayout statusContainer;
@@ -134,8 +147,16 @@ public class HomeFragment extends Fragment {
     private String lastRenderedVersion = null;
     private String lastRenderedEngine = null;
 
-    private final java.util.concurrent.ExecutorService backgroundStatusExecutor =
-            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private volatile java.util.concurrent.ExecutorService backgroundStatusExecutor;
+
+    private java.util.concurrent.ExecutorService getStatusExecutor() {
+        java.util.concurrent.ExecutorService exec = backgroundStatusExecutor;
+        if (exec == null || exec.isShutdown()) {
+            exec = java.util.concurrent.Executors.newSingleThreadExecutor();
+            backgroundStatusExecutor = exec;
+        }
+        return exec;
+    }
     private final Runnable deferredStatusRefreshRunnable = this::refreshStatusAsync;
 
     private static final String[][] SEARCH_ENGINES = {
@@ -175,16 +196,7 @@ public class HomeFragment extends Fragment {
         tn.eluea.kgpt.util.LSPosedHelper.addServiceBindListener(onBind, onDeath);
         registerPongReceiver();
 
-        if (SPManager.isReady()) {
-            SPManager.getInstance().getConfigClient().registerListener(
-                    "module_activation_heartbeat",
-                    (key, newValue) -> {
-                        if (isAdded() && getActivity() != null) {
-                            getActivity().runOnUiThread(this::updateUI);
-                        }
-                    });
-        }
-
+        sLastLivePongMs = 0L;
         pingHookedKeyboardsAsync();
         updateUI();
 
@@ -199,6 +211,7 @@ public class HomeFragment extends Fragment {
         super.onResume();
         sCurrentInstance = new java.lang.ref.WeakReference<>(this);
         if (!isHidden()) {
+            sLastLivePongMs = 0L;
             scheduleDeferredStatusRefresh(340L);
             if (catPeekManager != null) {
                 catPeekManager.start();
@@ -214,6 +227,7 @@ public class HomeFragment extends Fragment {
         }
         if (!hidden && isAdded()) {
             sCurrentInstance = new java.lang.ref.WeakReference<>(this);
+            sLastLivePongMs = 0L;
             // Never block the 260ms dock entrance transition with synchronous Binder/IME IPC
             // or redundant drawable/text invalidations; refresh off the critical frame path.
             scheduleDeferredStatusRefresh(340L);
@@ -244,8 +258,10 @@ public class HomeFragment extends Fragment {
         }
         tn.eluea.kgpt.util.LSPosedHelper.removeServiceBindListener(onBind, onDeath);
         unregisterPongReceiver();
-        if (SPManager.isReady()) {
-            SPManager.getInstance().getConfigClient().unregisterListener("module_activation_heartbeat");
+        java.util.concurrent.ExecutorService exec = backgroundStatusExecutor;
+        backgroundStatusExecutor = null;
+        if (exec != null) {
+            exec.shutdownNow();
         }
         super.onDestroyView();
     }
@@ -260,7 +276,7 @@ public class HomeFragment extends Fragment {
     private void refreshStatusAsync() {
         if (!isAdded() || isHidden()) return;
         pingHookedKeyboardsAsync();
-        backgroundStatusExecutor.execute(() -> {
+        getStatusExecutor().execute(() -> {
             if (!isAdded()) return;
             final int nextStatus = checkModuleStatus();
             final String nextEngine = SPManager.isReady()
@@ -276,7 +292,7 @@ public class HomeFragment extends Fragment {
     private void pingHookedKeyboardsAsync() {
         final Context appCtx = getContext() != null ? getContext().getApplicationContext() : null;
         if (appCtx == null) return;
-        backgroundStatusExecutor.execute(() -> pingHookedKeyboards(appCtx));
+        getStatusExecutor().execute(() -> pingHookedKeyboards(appCtx));
     }
 
     private void registerPongReceiver() {
@@ -319,10 +335,14 @@ public class HomeFragment extends Fragment {
                     }
                 }
             }
+            String nonce = java.util.UUID.randomUUID().toString();
+            sPendingPingNonce = nonce;
+            sPendingPingSentMs = System.currentTimeMillis();
             for (String pkg : targets) {
                 if (BuildConfig.APPLICATION_ID.equals(pkg)) continue;
                 Intent ping = new Intent(ACTION_MODULE_STATUS_PING);
                 ping.setPackage(pkg);
+                ping.putExtra("nonce", nonce);
                 ping.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
                 ctx.sendBroadcast(ping);
             }
@@ -510,7 +530,7 @@ public class HomeFragment extends Fragment {
 
     private void updateUI() {
         if (!isAdded()) return;
-        backgroundStatusExecutor.execute(() -> {
+        getStatusExecutor().execute(() -> {
             if (!isAdded()) return;
             final int nextStatus = checkModuleStatus();
             final String nextEngine = SPManager.isReady()
@@ -546,60 +566,77 @@ public class HomeFragment extends Fragment {
     // A heartbeat written by MainHook from inside a hooked keyboard process is
     // direct proof LSPosed loaded the module. It goes stale after this window
     // so a disabled module eventually reports NOT_ACTIVE again.
-    private static final long HEARTBEAT_FRESH_MS = 24L * 60 * 60 * 1000; // 24h
+    private boolean hasFreshLivePong() {
+        long now = System.currentTimeMillis();
+        return sLastLivePongMs > 0L
+                && (now - sLastLivePongMs) >= 0L
+                && (now - sLastLivePongMs) < LIVE_PONG_VALIDITY_MS;
+    }
 
     private int checkModuleStatus() {
-        // Signal 1 (live): Modern Xposed API (100+) — LSPosed delivers the
-        // XposedService binder to this module app ONLY when the module is
-        // enabled in the manager.
-        if (isServiceBoundActive || (sXposedService != null)
-                || tn.eluea.kgpt.util.LSPosedHelper.isLSPosedActive()) {
-            return STATUS_ACTIVE;
+        // 1. Live LSPosed API 102 check (explicitly verifies binder is alive, never 24h cache)
+        boolean serviceAlive = tn.eluea.kgpt.util.LSPosedHelper.isLSPosedActive();
+        if (serviceAlive) {
+            XposedService svc = tn.eluea.kgpt.util.LSPosedHelper.getService();
+            isServiceBoundActive = true;
+            sXposedService = svc;
+
+            if (svc != null) {
+                try {
+                    java.util.List<String> scope = svc.getScope();
+                    if (scope != null) {
+                        if (hasAnyEnabledImeInScope(scope) || hasFreshLivePong()) {
+                            return STATUS_ACTIVE;
+                        }
+                        return STATUS_SCOPE_MISSING;
+                    }
+                } catch (Throwable t) {
+                    // Service disconnected mid-call; verify health again
+                    if (!tn.eluea.kgpt.util.LSPosedHelper.isLSPosedActive()) {
+                        isServiceBoundActive = false;
+                        sXposedService = null;
+                        serviceAlive = false;
+                    }
+                }
+            }
+            if (serviceAlive) {
+                return STATUS_ACTIVE;
+            }
+        } else {
+            isServiceBoundActive = false;
+            sXposedService = null;
         }
 
-        // Signal 2 (instant live PING/PONG): active hooked keyboard replied right now
-        if (sLastLivePongMs > 0L && (System.currentTimeMillis() - sLastLivePongMs) < HEARTBEAT_FRESH_MS) {
-            return STATUS_ACTIVE;
-        }
-
-        // Signal 3 (ground truth, persisted): MainHook writes this heartbeat from
-        // inside processes where the framework ACTUALLY loaded the module.
-        if (isActivationHeartbeatFresh()) {
+        // 2. Legacy/fallback live check: ONLY accept PONG received in the current short window
+        if (hasFreshLivePong()) {
             return STATUS_ACTIVE;
         }
 
         return STATUS_NOT_ACTIVE;
     }
 
-    private boolean isActivationHeartbeatFresh() {
-        // P1: prefer the Remote Preferences copy (written by MainHook via the
-        // framework) — works even if the provider path is unavailable.
-        try {
-            XposedService svc = tn.eluea.kgpt.util.LSPosedHelper.getService();
-            if (svc != null) {
-                android.content.SharedPreferences remote =
-                        svc.getRemotePreferences("kgpt_heartbeat");
-                long ts = remote.getLong("ts", 0L);
-                long age = System.currentTimeMillis() - ts;
-                if (ts > 0 && age >= 0 && age < HEARTBEAT_FRESH_MS) return true;
-            }
-        } catch (Throwable ignored) {}
-
-        try {
-            if (!SPManager.isReady()) {
-                return false;
-            }
-            String raw = SPManager.getInstance().getConfigClient()
-                    .getString("module_activation_heartbeat", null);
-            if (raw == null || raw.isEmpty()) {
-                return false;
-            }
-            long heartbeat = Long.parseLong(raw.trim());
-            long age = System.currentTimeMillis() - heartbeat;
-            return heartbeat > 0 && age >= 0 && age < HEARTBEAT_FRESH_MS;
-        } catch (Exception e) {
+    private boolean hasAnyEnabledImeInScope(java.util.List<String> scope) {
+        if (scope == null || scope.isEmpty()) {
             return false;
         }
+        Context ctx = getContext();
+        if (ctx == null) {
+            return !scope.isEmpty();
+        }
+        try {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null && imm.getEnabledInputMethodList() != null) {
+                for (android.view.inputmethod.InputMethodInfo info : imm.getEnabledInputMethodList()) {
+                    if (info != null && info.getPackageName() != null
+                            && scope.contains(info.getPackageName())) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private void updateStatusCard() {
@@ -615,6 +652,19 @@ public class HomeFragment extends Fragment {
                 tvStatusTitle.setTextColor(getResources().getColor(R.color.success, requireContext().getTheme()));
                 tvStatusDesc.setText(R.string.module_active_desc);
                 tvStatusDesc.setTextColor(getResources().getColor(R.color.success, requireContext().getTheme()));
+                break;
+
+            case STATUS_SCOPE_MISSING:
+                int warnColor = com.google.android.material.color.MaterialColors.getColor(
+                        requireContext(), com.google.android.material.R.attr.colorTertiary,
+                        getResources().getColor(R.color.error, requireContext().getTheme()));
+                statusContainer.setBackgroundResource(R.drawable.bg_status_inactive);
+                ivStatusIcon.setImageResource(R.drawable.ic_shield_cross_filled);
+                ivStatusIcon.setColorFilter(warnColor);
+                tvStatusTitle.setText(R.string.module_scope_missing);
+                tvStatusTitle.setTextColor(warnColor);
+                tvStatusDesc.setText(R.string.module_scope_missing_desc);
+                tvStatusDesc.setTextColor(warnColor);
                 break;
 
             case STATUS_NOT_ACTIVE:

@@ -43,6 +43,7 @@ public class TextActionReceiver extends BroadcastReceiver implements GenerativeA
     private StringBuilder responseBuilder;
     private PendingResult pendingResult;
     private String responseTargetPackage;
+    private String responseRequestToken;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -54,11 +55,12 @@ public class TextActionReceiver extends BroadcastReceiver implements GenerativeA
         // returns, so the in-place replacement never arrived and the user had
         // to fall back to opening the app manually.
         pendingResult = goAsync();
-        this.context = context;
+        this.context = context != null ? context.getApplicationContext() : null;
 
         String actionName = intent.getStringExtra("action");
         String text = intent.getStringExtra("text");
         String targetPackage = intent.getStringExtra("target_package");
+        String requestToken = intent.getStringExtra("request_token");
         // Hardening: cap input (any app can send this exported broadcast; a
         // forged megabyte request would burn AI tokens and memory).
         if (text != null && text.length() > 20_000) {
@@ -82,14 +84,14 @@ public class TextActionReceiver extends BroadcastReceiver implements GenerativeA
         Log.d(TAG, "Received text action request: " + actionName);
 
         try {
-            processTextAction(action, text, targetPackage);
+            processTextAction(action, text, targetPackage, requestToken);
         } catch (Exception e) {
             Log.e(TAG, "Failed to dispatch text action: " + actionName, e);
             finishPending();
         }
     }
 
-    private void processTextAction(TextAction action, String text, String targetPackage) {
+    private void processTextAction(TextAction action, String text, String targetPackage, String requestToken) {
         responseBuilder = new StringBuilder();
 
         // Get prompts for this action
@@ -100,11 +102,17 @@ public class TextActionReceiver extends BroadcastReceiver implements GenerativeA
         GenerativeAIController aiController = new GenerativeAIController();
         aiController.addListener(this);
         responseTargetPackage = targetPackage;
+        responseRequestToken = requestToken;
 
-        // Run in background thread
-        new Thread(() -> {
-            aiController.generateResponse(prompt, systemMessage);
-        }).start();
+        // Run in shared bounded background IO pool
+        tn.eluea.kgpt.util.AppExecutors.io().execute(() -> {
+            try {
+                aiController.generateResponse(prompt, systemMessage);
+            } catch (Throwable t) {
+                Log.e(TAG, "AI text action execution failed", t);
+                sendResponse("[Error: " + (t.getMessage() != null ? t.getMessage() : "Failed") + "]");
+            }
+        });
     }
 
     @Override
@@ -143,6 +151,9 @@ public class TextActionReceiver extends BroadcastReceiver implements GenerativeA
         responseIntent.putExtra("result", result);
         if (responseTargetPackage != null) {
             responseIntent.putExtra("target_package", responseTargetPackage);
+        }
+        if (responseRequestToken != null) {
+            responseIntent.putExtra("request_token", responseRequestToken);
         }
         context.sendBroadcast(responseIntent);
 

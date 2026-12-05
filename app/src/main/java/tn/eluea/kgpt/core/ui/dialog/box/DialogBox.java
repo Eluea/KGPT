@@ -37,7 +37,7 @@ public abstract class DialogBox {
     private final DialogBoxManager mManager;
     private final ConfigClient mClient;
 
-    private boolean canClose = true;
+    private boolean switchedOut = false;
 
     public DialogBox(DialogBoxManager dialogManager, Activity parent,
             Bundle inputBundle, ConfigContainer configContainer) {
@@ -45,7 +45,7 @@ public abstract class DialogBox {
         mParent = parent;
         mInputBundle = inputBundle;
         mConfigContainer = configContainer;
-        mClient = new ConfigClient(parent);
+        mClient = new ConfigClient(parent, false);
         try {
             mDialog = build();
         } catch (Throwable t) {
@@ -56,10 +56,9 @@ public abstract class DialogBox {
         if (mDialog != null) {
             tn.eluea.kgpt.ui.main.BottomSheetHelper.applyBlur(mDialog);
             mDialog.setOnDismissListener(d -> {
-                if (canClose) {
+                mClient.destroy();
+                if (!switchedOut) {
                     returnToKeyboard();
-                } else {
-                    canClose = true;
                 }
             });
         }
@@ -92,19 +91,18 @@ public abstract class DialogBox {
     }
 
     public void switchToDialog(DialogType type) {
-        canClose = false;
+        switchedOut = true;
         mManager.switchDialog(type, mDialog);
     }
 
     protected void returnToKeyboard() {
-        // Save to ContentProvider (single source of truth)
-        getConfig().saveToProvider();
-
-        // Also send broadcast for in-memory listeners (TextParser, CommandManager)
-        Intent broadcastIntent = new Intent(UiInteractor.ACTION_DIALOG_RESULT);
-        getConfig().fillIntent(broadcastIntent);
-        getContext().sendBroadcast(broadcastIntent);
-
+        if (getConfig().hasDirtyChanges()) {
+            Intent broadcastIntent = new Intent(UiInteractor.ACTION_DIALOG_RESULT);
+            getConfig().fillIntent(broadcastIntent);
+            getConfig().saveToProvider();
+            UiInteractor.sendDialogResultBroadcast(getContext(), broadcastIntent);
+        }
+        mClient.destroy();
         getParent().finish();
     }
 
@@ -146,7 +144,9 @@ public abstract class DialogBox {
                 for (tn.eluea.kgpt.llm.LanguageModelField field : tn.eluea.kgpt.llm.LanguageModelField.values()) {
                     String key = String.format("%s." + field, model.name());
                     String value = mClient.getString(key, model.getDefault(field));
-                    modelBundle.putString(field.name, value);
+                    if (value != null) {
+                        modelBundle.putString(field.name, value);
+                    }
                 }
                 bundle.putBundle(model.name(), modelBundle);
             }

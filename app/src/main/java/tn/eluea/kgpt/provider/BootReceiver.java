@@ -40,6 +40,12 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(action) ||
             Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action) ||
             Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+
+            if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+                // Re-validate cached update against newly installed VERSION_NAME
+                // so stale lower-version update banners disappear immediately.
+                tn.eluea.kgpt.updater.UpdateWorker.getCachedUpdate(context);
+            }
             
             // Query the provider to trigger its initialization and sync
             try {

@@ -24,8 +24,8 @@ public class ThumbnailLoader {
     private static ThumbnailLoader instance;
 
     private final LruCache<String, Bitmap> memoryCache;
-    private final java.util.Set<String> inFlight =
-            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+    private final java.util.concurrent.ConcurrentHashMap<String, java.util.List<WeakReference<ImageView>>> inFlightTargets =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private final ExecutorService executorService;
     private final Handler mainHandler;
 
@@ -46,7 +46,11 @@ public class ThumbnailLoader {
             }
         };
 
-        executorService = Executors.newFixedThreadPool(4);
+        executorService = Executors.newFixedThreadPool(4, r -> {
+            Thread t = new Thread(r, "KGPT_ThumbLoader");
+            t.setDaemon(true);
+            return t;
+        });
         mainHandler = new Handler(Looper.getMainLooper());
     }
 
@@ -90,27 +94,41 @@ public class ThumbnailLoader {
         // Tag the view to detect if it gets recycled before download finishes
         imageView.setTag(cleanUrl);
 
-        final WeakReference<ImageView> imageViewRef = new WeakReference<>(imageView);
+        java.util.List<WeakReference<ImageView>> newList =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
+        newList.add(new WeakReference<>(imageView));
+        java.util.List<WeakReference<ImageView>> existing = inFlightTargets.putIfAbsent(cleanUrl, newList);
+        if (existing != null) {
+            existing.add(new WeakReference<>(imageView));
+            return;
+        }
 
-        // 3. Asynchronously download and decode image
+        // 3. Asynchronously download and decode image once for all waiting ImageViews
         executorService.execute(() -> {
             Bitmap downloaded = downloadBitmap(cleanUrl);
             if (downloaded != null) {
                 memoryCache.put(cleanUrl, downloaded);
-
+            }
+            java.util.List<WeakReference<ImageView>> targets = inFlightTargets.remove(cleanUrl);
+            if (downloaded != null && targets != null) {
                 mainHandler.post(() -> {
-                    ImageView target = imageViewRef.get();
-                    if (target != null && cleanUrl.equals(target.getTag())) {
-                        target.setImageTintList(null);
-                        target.setColorFilter(null);
-                        target.setImageBitmap(downloaded);
-                        target.setAlpha(0f);
-                        target.animate().alpha(1f).setDuration(200).start();
+                    for (WeakReference<ImageView> ref : targets) {
+                        ImageView target = ref.get();
+                        if (target != null && cleanUrl.equals(target.getTag())) {
+                            target.setImageTintList(null);
+                            target.setColorFilter(null);
+                            target.setImageBitmap(downloaded);
+                            target.setAlpha(0f);
+                            target.animate().alpha(1f).setDuration(200).start();
+                        }
                     }
                 });
             }
         });
     }
+
+    private static final int MAX_DECODE_DIM = 720;
+    private static final int MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
     private Bitmap downloadBitmap(String urlString) {
         HttpURLConnection conn = null;
@@ -130,7 +148,26 @@ public class ThumbnailLoader {
             if (responseCode == HttpURLConnection.HTTP_OK || responseCode == HttpURLConnection.HTTP_MOVED_TEMP || responseCode == HttpURLConnection.HTTP_MOVED_PERM) {
                 in = conn.getInputStream();
                 bufferedIn = new BufferedInputStream(in, 8192);
-                return BitmapFactory.decodeStream(bufferedIn);
+                java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int read;
+                int total = 0;
+                while ((read = bufferedIn.read(buf)) != -1) {
+                    total += read;
+                    if (total > MAX_IMAGE_BYTES) {
+                        Log.w(TAG, "Thumbnail exceeds 10MB cap, aborting: " + urlString);
+                        return null;
+                    }
+                    baos.write(buf, 0, read);
+                }
+                byte[] imageBytes = baos.toByteArray();
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length, bounds);
+
+                BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+                decodeOpts.inSampleSize = calculateInSampleSize(bounds, MAX_DECODE_DIM, MAX_DECODE_DIM);
+                return BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length, decodeOpts);
             } else {
                 Log.w(TAG, "Thumbnail response not OK: " + responseCode + " for " + urlString);
             }
@@ -154,6 +191,20 @@ public class ThumbnailLoader {
             }
         }
         return null;
+    }
+
+    private static int calculateInSampleSize(BitmapFactory.Options options, int reqWidth, int reqHeight) {
+        int height = options.outHeight;
+        int width = options.outWidth;
+        int inSampleSize = 1;
+        if (height > reqHeight || width > reqWidth) {
+            int halfHeight = height / 2;
+            int halfWidth = width / 2;
+            while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
+                inSampleSize *= 2;
+            }
+        }
+        return inSampleSize;
     }
 
     public void clearCache() {

@@ -71,6 +71,7 @@ public class SelectionHandler {
 
     private BroadcastReceiver resultReceiver;
     private volatile boolean receiverRegistered = false;
+    private volatile String pendingMenuToken = null;
 
     public interface OnTextActionListener {
         void onTextActionRequested(TextAction action, String selectedText);
@@ -106,6 +107,10 @@ public class SelectionHandler {
                     String tgt = intent.getStringExtra("target_package");
                     String myPkg = context != null ? context.getPackageName() : null;
                     if (tgt != null && myPkg != null && !tgt.equals(myPkg)) return;
+                    String expectedToken = pendingMenuToken;
+                    String receivedToken = intent.getStringExtra("menu_token");
+                    if (expectedToken == null || !expectedToken.equals(receivedToken)) return;
+                    pendingMenuToken = null;
                     isMenuShowing = false;
                     return;
                 }
@@ -114,6 +119,13 @@ public class SelectionHandler {
                     String tgt = intent.getStringExtra("target_package");
                     String myPkg = context != null ? context.getPackageName() : null;
                     if (tgt != null && myPkg != null && !tgt.equals(myPkg)) return;
+                    String expectedToken = pendingMenuToken;
+                    String receivedToken = intent.getStringExtra("menu_token");
+                    if (expectedToken == null || !expectedToken.equals(receivedToken)) {
+                        android.util.Log.w("KGPT_Selection", "Rejected ACTION_COMMIT_TEXT with missing or mismatched menu_token");
+                        return;
+                    }
+                    pendingMenuToken = null;
 
                     String text = intent.getStringExtra(EXTRA_TEXT_TO_COMMIT);
                     int start = intent.getIntExtra("selection_start", -1);
@@ -309,6 +321,8 @@ public class SelectionHandler {
 
         lastMenuShowTime = now;
         isMenuShowing = true;
+        final String menuToken = java.util.UUID.randomUUID().toString();
+        pendingMenuToken = menuToken;
 
         try {
             // Launch the floating menu activity in an isolated empty-affinity task
@@ -324,6 +338,7 @@ public class SelectionHandler {
             intent.putExtra(TextActionsMenuActivity.EXTRA_READONLY, !isEditableTarget(ims));
             // Echo target so the commit broadcast only affects this IME
             intent.putExtra("target_package", context.getPackageName());
+            intent.putExtra("menu_token", menuToken);
 
             context.startActivity(intent);
 
@@ -331,6 +346,7 @@ public class SelectionHandler {
                     selectedText.substring(0, Math.min(20, selectedText.length())) + "...");
         } catch (Exception e) {
             tn.eluea.kgpt.util.Logger.log("Failed to show text actions menu: " + e.getMessage());
+            pendingMenuToken = null;
             isMenuShowing = false;
         }
     }
@@ -375,10 +391,13 @@ public class SelectionHandler {
      * Clean up resources.
      */
     public void destroy() {
+        pendingMenuToken = null;
+        isMenuShowing = false;
         if (pendingShowMenu != null) {
             debounceHandler.removeCallbacks(pendingShowMenu);
             pendingShowMenu = null;
         }
+        debounceHandler.removeCallbacksAndMessages(null);
 
         // Clear references
         currentImsRef = null;

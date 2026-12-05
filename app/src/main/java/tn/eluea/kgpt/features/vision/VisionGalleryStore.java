@@ -540,11 +540,41 @@ public final class VisionGalleryStore {
     }
 
     public static synchronized void clearAll(Context context) {
+        if (context == null) return;
+        List<GalleryItem> items = listItems(context);
+        for (GalleryItem item : items) {
+            deleteMediaStoreUriQuietly(context, item.contentUri);
+            deleteMediaStoreUriQuietly(context, item.downloadUri);
+        }
         File dir = getGalleryDir(context);
         File[] files = dir.listFiles();
         if (files != null) {
             for (File f : files) {
+                // Preserve TOKENS_FILE so active DIR_CLIPBOARD_CACHE tokens remain valid;
+                // only prune gallery-scoped entries below.
+                if (TOKENS_FILE.equals(f.getName())) {
+                    continue;
+                }
                 f.delete();
+            }
+        }
+        File tokensFile = new File(dir, TOKENS_FILE);
+        if (tokensFile.exists()) {
+            JSONArray entries = readTokensArrayFromFile(tokensFile);
+            JSONArray remaining = new JSONArray();
+            boolean changed = false;
+            String galleryPrefix = DIR_GALLERY + "/";
+            for (int i = 0; i < entries.length(); i++) {
+                JSONObject obj = entries.optJSONObject(i);
+                if (obj == null) continue;
+                if (obj.optString("rel", "").startsWith(galleryPrefix)) {
+                    changed = true;
+                    continue;
+                }
+                remaining.put(obj);
+            }
+            if (changed) {
+                writeTokensArrayToFile(tokensFile, remaining);
             }
         }
     }

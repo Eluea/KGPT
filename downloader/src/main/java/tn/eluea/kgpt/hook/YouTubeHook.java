@@ -58,10 +58,20 @@ public class YouTubeHook {
     private static volatile Context appContext = null;
     private static volatile String currentVideoId = "";
     private static volatile long lastVideoIdTime = 0L;
-    private static final Set<String> hookedBuilderClasses = new HashSet<>();
-    private static final Set<String> hookedControllerClasses = new HashSet<>();
+    private static final Set<String> hookedBuilderClasses =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<String> hookedControllerClasses =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.concurrent.ExecutorService DEXKIT_SCAN_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "KGPT_YTDexKit");
+                t.setDaemon(true);
+                return t;
+            });
     private static volatile boolean layer2Hooked = false;
-    private static Class<?> offlineArrowClass = null;
+    private static volatile Class<?> offlineArrowClass = null;
+    private static volatile float lastTouchDownX = -1f;
+    private static volatile float lastTouchDownY = -1f;
 
     private static final Pattern VIDEO_ID_PATTERN = Pattern.compile("(?<=^|[^a-zA-Z0-9_-])([a-zA-Z0-9_-]{11})(?=[^a-zA-Z0-9_-]|$)");
 
@@ -431,7 +441,6 @@ public class YouTubeHook {
                     if (foundId != null) {
                         currentVideoId = foundId;
                         lastVideoIdTime = System.currentTimeMillis();
-        lastVideoIdTime = System.currentTimeMillis();
                         log("DOWNLOAD_ACTION (LAYER3 terminal) id=" + currentVideoId + " method=" + m.getName() + " on " + name);
 
                         Context ctx = getValidContext(param.getThisObject());
@@ -461,12 +470,16 @@ public class YouTubeHook {
         try {
             Class<?> resolverCls = Class.forName("com.google.android.libraries.elements.interfaces.CommandHandlerResolver", false, classLoader);
             for (Method m : resolverCls.getDeclaredMethods()) {
-                if ("c".equals(m.getName()) || "handleCommand".equals(m.getName()) || m.getParameterTypes().length == 1) {
+                String mName = m.getName();
+                if ("equals".equals(mName) || "hashCode".equals(mName) || "toString".equals(mName)) {
+                    continue;
+                }
+                if ("c".equals(mName) || "handleCommand".equals(mName) || m.getParameterTypes().length == 1) {
                     hookManager.hook(m, MethodHook.before(param -> {
                         Object[] args = param.getArgs();
                         if (args != null && args.length > 0 && args[0] != null) {
                             String cmdStr = args[0].toString().toLowerCase(java.util.Locale.ROOT);
-                            if (cmdStr.contains("offline") || cmdStr.contains("download")) {
+                            if (isOfflineDownloadCommand(cmdStr)) {
                                 log("L4_CMD(offline): " + (cmdStr.length() > 200 ? cmdStr.substring(0, 200) : cmdStr));
                                 if (!TextUtils.isEmpty(currentVideoId)) {
                                     openExternalDownloader(appContext, currentVideoId);
@@ -474,10 +487,27 @@ public class YouTubeHook {
                             }
                         }
                     }));
-                    log("LAYER4 hooked: CommandHandlerResolver." + m.getName());
+                    log("LAYER4 hooked: CommandHandlerResolver." + mName);
                 }
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static boolean isOfflineDownloadCommand(String cmdStr) {
+        if (cmdStr == null || cmdStr.isEmpty()) return false;
+        if (cmdStr.contains("banner") || cmdStr.contains("indicator")
+                || cmdStr.contains("tooltip") || cmdStr.contains("upsell_impression")) {
+            return false;
+        }
+        return cmdStr.contains("offlinevideo")
+                || cmdStr.contains("offline_video")
+                || cmdStr.contains("add_to_offline")
+                || cmdStr.contains("addtooffline")
+                || cmdStr.contains("downloadvideo")
+                || cmdStr.contains("download_video")
+                || cmdStr.contains("downloadquality")
+                || cmdStr.contains("yt_offline")
+                || cmdStr.contains("music_offline");
     }
 
     private static Context getValidContext(Object thisObj) {
@@ -680,7 +710,9 @@ public class YouTubeHook {
                     return;
                 }
 
-                if (dialog.getWindow() != null) {
+                String dialogClassName = dialog.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+                if (dialog.getWindow() != null
+                        && (dialogClassName.contains("bottomsheet") || dialogClassName.contains("sheet"))) {
                     dialog.getWindow().setWindowAnimations(0);
                 }
             }));
@@ -739,9 +771,18 @@ public class YouTubeHook {
                 android.view.MotionEvent ev = (android.view.MotionEvent) param.getArgs()[0];
                 if (act == null || ev == null) return;
 
-                if (ev.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                int action = ev.getActionMasked();
+                if (action == android.view.MotionEvent.ACTION_DOWN) {
+                    lastTouchDownX = ev.getRawX();
+                    lastTouchDownY = ev.getRawY();
+                } else if (action == android.view.MotionEvent.ACTION_UP) {
                     float x = ev.getRawX();
                     float y = ev.getRawY();
+                    float touchSlop = android.view.ViewConfiguration.get(act).getScaledTouchSlop();
+                    if (lastTouchDownX >= 0f && lastTouchDownY >= 0f
+                            && Math.hypot(x - lastTouchDownX, y - lastTouchDownY) > touchSlop) {
+                        return;
+                    }
                     if (act.getWindow() != null && act.getWindow().getDecorView() != null) {
                         View hit = findHitView(act.getWindow().getDecorView(), (int) x, (int) y);
                         if (hit != null) {
@@ -1130,11 +1171,22 @@ public class YouTubeHook {
     /** Scan at most once per loader until it actually succeeds. */
     private static void scanOncePerLoader(HookManager hookManager, ClassLoader classLoader, Context context) {
         if (classLoader == null) return;
-        if (!SCANNED_LOADERS.add(classLoader)) return; // already succeeded for this loader
-        boolean ok = scanAndHookDexKitLayers(hookManager, classLoader, context);
-        if (!ok) {
-            SCANNED_LOADERS.remove(classLoader); // allow retry on next stage
+        if (!SCANNED_LOADERS.add(classLoader)) return; // already scheduled or succeeded for this loader
+        if (context == null) {
+            boolean ok = scanAndHookDexKitLayers(hookManager, classLoader, null);
+            if (!ok) {
+                SCANNED_LOADERS.remove(classLoader);
+            }
+            return;
         }
+        final Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        appContext = appCtx;
+        DEXKIT_SCAN_EXECUTOR.execute(() -> {
+            boolean ok = scanAndHookDexKitLayers(hookManager, classLoader, appCtx);
+            if (!ok) {
+                SCANNED_LOADERS.remove(classLoader); // allow retry on next stage
+            }
+        });
     }
 
     private static void hookLifecycleAndScanner(HookManager hookManager, ClassLoader classLoader) {
@@ -1204,8 +1256,8 @@ public class YouTubeHook {
     private static PackageInfo makePkgInfo() {
         PackageInfo pi = new PackageInfo();
         pi.packageName = TARGET_PKG;
-        pi.versionCode = 12;
-        pi.versionName = "4.1.2";
+        pi.versionCode = tn.eluea.kgpt.BuildConfig.VERSION_CODE;
+        pi.versionName = tn.eluea.kgpt.BuildConfig.VERSION_NAME;
         ApplicationInfo ai = new ApplicationInfo();
         ai.packageName = TARGET_PKG;
         ai.enabled = true;

@@ -52,6 +52,8 @@ public class UpdateSettingsActivity extends AppCompatActivity {
     private tn.eluea.kgpt.ui.view.AmbientGlareView ambientGlareHero;
     private ObjectAnimator rotationAnimator;
 
+    private final java.util.concurrent.ExecutorService updateCheckExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     private ActivityResultLauncher<Uri> folderPickerLauncher;
 
     @Override
@@ -91,6 +93,13 @@ public class UpdateSettingsActivity extends AppCompatActivity {
             ambientGlareHero.onHostPause();
         }
         super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        stopIconRotation();
+        updateCheckExecutor.shutdownNow();
+        super.onDestroy();
     }
 
     private void setupWindowInsets() {
@@ -476,10 +485,9 @@ public class UpdateSettingsActivity extends AppCompatActivity {
         // Start rotation animation on icon
         startIconRotation();
 
-        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
         android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
 
-        executor.execute(() -> {
+        updateCheckExecutor.execute(() -> {
             UpdateInfo updateInfo = null;
             Exception error = null;
 
@@ -506,7 +514,7 @@ public class UpdateSettingsActivity extends AppCompatActivity {
                 }
 
                 if (finalError != null) {
-                    UpdateStatusBottomSheet.forError(this, finalError.getMessage()).show();
+                    UpdateStatusBottomSheet.forError(this, finalError.getMessage(), this::performManualUpdateCheck).show();
                 } else if (finalUpdateInfo != null) {
                     UpdateStatusBottomSheet.forUpdateAvailable(this, finalUpdateInfo).show();
                 } else {

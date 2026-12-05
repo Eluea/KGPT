@@ -57,13 +57,21 @@ public class SystemFrameworkHook {
 
     // ==================== 1. WINDOW BLUR (AOSP WindowManager) ====================
 
+    private static boolean shouldForceCrossWindowBlur() {
+        return tn.eluea.kgpt.provider.XposedConfigReader.getBoolean("blur_enabled", true);
+    }
+
     private static void hookWindowBlur(HookManager hookManager, ClassLoader classLoader) {
         try {
             Class<?> blurListenersClass = classLoader.loadClass("com.android.server.wm.CrossWindowBlurListeners");
             Method m = blurListenersClass.getDeclaredMethod("isCrossWindowBlurEnabled");
             MainHook.deoptimizeIfPossible(m); // P2: hot global path — prevent ART inlining
-            hookManager.hook(m, MethodHook.before(param -> param.setResult(true)));
-            log("Hooked CrossWindowBlurListeners.isCrossWindowBlurEnabled -> true");
+            hookManager.hook(m, MethodHook.before(param -> {
+                if (shouldForceCrossWindowBlur()) {
+                    param.setResult(true);
+                }
+            }));
+            log("Hooked CrossWindowBlurListeners.isCrossWindowBlurEnabled (pref-gated)");
         } catch (Throwable t) {
             log("CrossWindowBlurListeners hook failed: " + t.getMessage());
         }
@@ -72,8 +80,12 @@ public class SystemFrameworkHook {
             Class<?> wmServiceClass = classLoader.loadClass("com.android.server.wm.WindowManagerService");
             Method m = wmServiceClass.getDeclaredMethod("isCrossWindowBlurEnabled");
             MainHook.deoptimizeIfPossible(m); // P2: hot global path — prevent ART inlining
-            hookManager.hook(m, MethodHook.before(param -> param.setResult(true)));
-            log("Hooked WindowManagerService.isCrossWindowBlurEnabled -> true");
+            hookManager.hook(m, MethodHook.before(param -> {
+                if (shouldForceCrossWindowBlur()) {
+                    param.setResult(true);
+                }
+            }));
+            log("Hooked WindowManagerService.isCrossWindowBlurEnabled (pref-gated)");
         } catch (Throwable t) {
             log("WindowManagerService hook failed: " + t.getMessage());
         }
@@ -82,8 +94,12 @@ public class SystemFrameworkHook {
             Class<?> clientBlurClass = classLoader.loadClass("android.view.CrossWindowBlurListeners");
             Method m = clientBlurClass.getDeclaredMethod("isCrossWindowBlurEnabled");
             MainHook.deoptimizeIfPossible(m); // P2: hot global path — prevent ART inlining
-            hookManager.hook(m, MethodHook.before(param -> param.setResult(true)));
-            log("Hooked android.view.CrossWindowBlurListeners -> true");
+            hookManager.hook(m, MethodHook.before(param -> {
+                if (shouldForceCrossWindowBlur()) {
+                    param.setResult(true);
+                }
+            }));
+            log("Hooked android.view.CrossWindowBlurListeners (pref-gated)");
         } catch (Throwable t) {
             log("android.view.CrossWindowBlurListeners hook failed: " + t.getMessage());
         }

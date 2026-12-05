@@ -135,8 +135,9 @@ public class ConfigureModelDialogBox extends DialogBox {
                         inputLayout.setHint(themedContext.getString(field.titleResId));
                         editText.setInputType(field.inputType);
 
-                        String fieldValue = modelConfig.getString(field.name);
-                        editText.setText(fieldValue != null ? fieldValue : getConfig().selectedModel.getDefault(field));
+                        String fieldValue = modelConfig != null ? modelConfig.getString(field.name) : null;
+                        String initialText = fieldValue != null ? fieldValue : getConfig().selectedModel.getDefault(field);
+                        editText.setText(initialText != null ? initialText : "");
 
                         if (field == LanguageModelField.SubModel) {
                                 subModelEditText = editText;
@@ -294,19 +295,21 @@ public class ConfigureModelDialogBox extends DialogBox {
                                                         if (finalSubModelEditText != null) {
                                                                 finalSubModelEditText.setText(suggested);
                                                         }
-                                                        modelConfig.putAll(tempModelConfig);
-
-                                                        getConfig().saveToProvider();
+                                                        if (modelConfig != null) {
+                                                                modelConfig.putAll(tempModelConfig);
+                                                        }
+                                                        applyDirtyModelChanges(tempModelConfig);
+                                                        tn.eluea.kgpt.llm.model.CustomProviderManager.getInstance()
+                                                                        .setSelectedProviderType(tn.eluea.kgpt.llm.model.CustomProviderManager.TYPE_BUILTIN);
 
                                                         android.content.Intent broadcastIntent = new android.content.Intent(
                                                                         tn.eluea.kgpt.ui.UiInteractor.ACTION_DIALOG_RESULT);
+                                                        getConfig().fillIntent(broadcastIntent);
                                                         broadcastIntent.putExtra(
-                                                                        tn.eluea.kgpt.ui.UiInteractor.EXTRA_CONFIG_SELECTED_MODEL,
-                                                                        getConfig().selectedModel.name());
-                                                        broadcastIntent.putExtra(
-                                                                        tn.eluea.kgpt.ui.UiInteractor.EXTRA_CONFIG_LANGUAGE_MODEL,
-                                                                        getConfig().languageModelsConfig);
-                                                        getContext().sendBroadcast(broadcastIntent);
+                                                                        "tn.eluea.kgpt.config.SELECTED_PROVIDER_TYPE",
+                                                                        tn.eluea.kgpt.llm.model.CustomProviderManager.TYPE_BUILTIN);
+                                                        getConfig().saveToProvider();
+                                                        tn.eluea.kgpt.ui.UiInteractor.sendDialogResultBroadcast(getContext(), broadcastIntent);
 
                                                         tn.eluea.kgpt.ui.main.BottomSheetHelper.dismissDialog(unknownDialog);
                                                         sheet.dismiss();
@@ -316,19 +319,21 @@ public class ConfigureModelDialogBox extends DialogBox {
                                 if (unknownDialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE) != null) {
                                         unknownDialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE)
                                                 .setOnClickListener(bv -> {
-                                                        modelConfig.putAll(tempModelConfig);
-
-                                                        getConfig().saveToProvider();
+                                                        if (modelConfig != null) {
+                                                                modelConfig.putAll(tempModelConfig);
+                                                        }
+                                                        applyDirtyModelChanges(tempModelConfig);
+                                                        tn.eluea.kgpt.llm.model.CustomProviderManager.getInstance()
+                                                                        .setSelectedProviderType(tn.eluea.kgpt.llm.model.CustomProviderManager.TYPE_BUILTIN);
 
                                                         android.content.Intent broadcastIntent = new android.content.Intent(
                                                                         tn.eluea.kgpt.ui.UiInteractor.ACTION_DIALOG_RESULT);
+                                                        getConfig().fillIntent(broadcastIntent);
                                                         broadcastIntent.putExtra(
-                                                                        tn.eluea.kgpt.ui.UiInteractor.EXTRA_CONFIG_SELECTED_MODEL,
-                                                                        getConfig().selectedModel.name());
-                                                        broadcastIntent.putExtra(
-                                                                        tn.eluea.kgpt.ui.UiInteractor.EXTRA_CONFIG_LANGUAGE_MODEL,
-                                                                        getConfig().languageModelsConfig);
-                                                        getContext().sendBroadcast(broadcastIntent);
+                                                                        "tn.eluea.kgpt.config.SELECTED_PROVIDER_TYPE",
+                                                                        tn.eluea.kgpt.llm.model.CustomProviderManager.TYPE_BUILTIN);
+                                                        getConfig().saveToProvider();
+                                                        tn.eluea.kgpt.ui.UiInteractor.sendDialogResultBroadcast(getContext(), broadcastIntent);
 
                                                         tn.eluea.kgpt.ui.main.BottomSheetHelper.dismissDialog(unknownDialog);
                                                         sheet.dismiss();
@@ -343,17 +348,21 @@ public class ConfigureModelDialogBox extends DialogBox {
                                 return;
                         }
 
-                        modelConfig.putAll(tempModelConfig);
-
-                        getConfig().saveToProvider();
+                        if (modelConfig != null) {
+                                modelConfig.putAll(tempModelConfig);
+                        }
+                        applyDirtyModelChanges(tempModelConfig);
+                        tn.eluea.kgpt.llm.model.CustomProviderManager.getInstance()
+                                        .setSelectedProviderType(tn.eluea.kgpt.llm.model.CustomProviderManager.TYPE_BUILTIN);
 
                         android.content.Intent broadcastIntent = new android.content.Intent(
                                         tn.eluea.kgpt.ui.UiInteractor.ACTION_DIALOG_RESULT);
-                        broadcastIntent.putExtra(tn.eluea.kgpt.ui.UiInteractor.EXTRA_CONFIG_SELECTED_MODEL,
-                                        getConfig().selectedModel.name());
-                        broadcastIntent.putExtra(tn.eluea.kgpt.ui.UiInteractor.EXTRA_CONFIG_LANGUAGE_MODEL,
-                                        getConfig().languageModelsConfig);
-                        getContext().sendBroadcast(broadcastIntent);
+                        getConfig().fillIntent(broadcastIntent);
+                        broadcastIntent.putExtra(
+                                        "tn.eluea.kgpt.config.SELECTED_PROVIDER_TYPE",
+                                        tn.eluea.kgpt.llm.model.CustomProviderManager.TYPE_BUILTIN);
+                        getConfig().saveToProvider();
+                        tn.eluea.kgpt.ui.UiInteractor.sendDialogResultBroadcast(getContext(), broadcastIntent);
 
                         sheet.dismiss();
                         switchToDialog(DialogType.ChoseModel);
@@ -373,6 +382,21 @@ public class ConfigureModelDialogBox extends DialogBox {
 
                 sheet.setContentView(layout);
                 return sheet;
+        }
+
+        private void applyDirtyModelChanges(Bundle tempModelConfig) {
+                LanguageModel model = getConfig().selectedModel;
+                if (model == null) return;
+                getConfig().markSelectedModelDirty(model);
+                if (tempModelConfig == null) return;
+                for (LanguageModelField field : LanguageModelField.values()) {
+                        if (tempModelConfig.containsKey(field.name)) {
+                                String val = tempModelConfig.getString(field.name);
+                                if (val != null) {
+                                        getConfig().markModelFieldDirty(model, field, val);
+                                }
+                        }
+                }
         }
 
 }

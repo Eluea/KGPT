@@ -20,6 +20,7 @@ import android.opengl.EGLContext;
 import android.opengl.EGLDisplay;
 import android.opengl.EGLSurface;
 import android.opengl.GLES20;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.util.Log;
@@ -244,6 +245,7 @@ public class AmbientGlareView extends FrameLayout implements TextureView.Surface
 
     private volatile boolean active = true;
     private volatile boolean paused = false;
+    private volatile boolean hostPaused = false;
 
     // Shape & motion configuration (all dimensions in dp)
     private volatile float radiusDp = 24f;
@@ -510,12 +512,42 @@ public class AmbientGlareView extends FrameLayout implements TextureView.Surface
         if (active) {
             setBackgroundColor(intBg);
             sweepEpochMs = SystemClock.uptimeMillis();
-            if (textureView.isAvailable() && renderThread == null && fallbackView.getVisibility() != View.VISIBLE) {
+        }
+        updatePauseState(true);
+    }
+
+    public void stopLoop() {
+        setActive(false);
+    }
+
+    public void onHostResume() {
+        hostPaused = false;
+        updatePauseState(true);
+    }
+
+    public void onHostPause() {
+        hostPaused = true;
+        updatePauseState(false);
+    }
+
+    private void updatePauseState(boolean forceFrameOnResume) {
+        boolean visible = isAttachedToWindow()
+                && getVisibility() == View.VISIBLE
+                && getWindowVisibility() == View.VISIBLE;
+        boolean shouldPause = !active || hostPaused || !visible;
+        paused = shouldPause;
+
+        if (!shouldPause) {
+            if (textureView != null && textureView.isAvailable()
+                    && renderThread == null
+                    && (fallbackView == null || fallbackView.getVisibility() != View.VISIBLE)) {
                 startRenderThread(textureView.getSurfaceTexture(), textureView.getWidth(), textureView.getHeight());
             }
             if (renderThread != null) {
-                renderThread.setPaused(paused);
-                renderThread.requestFrame(true);
+                renderThread.setPaused(false);
+                if (forceFrameOnResume) {
+                    renderThread.requestFrame(true);
+                }
             }
             if (fallbackView != null && fallbackView.getVisibility() == View.VISIBLE) {
                 fallbackView.setActive(!MotionSystem.shouldReduceMotion(getContext()));
@@ -524,38 +556,14 @@ public class AmbientGlareView extends FrameLayout implements TextureView.Surface
         } else {
             Choreographer.getInstance().removeFrameCallback(vsyncCallback);
             frameCallbackScheduled = false;
-            stopRenderThread();
+            if (!active) {
+                stopRenderThread();
+            } else if (renderThread != null) {
+                renderThread.setPaused(true);
+            }
             if (fallbackView != null) {
                 fallbackView.setActive(false);
             }
-        }
-    }
-
-    public void stopLoop() {
-        setActive(false);
-    }
-
-    public void onHostResume() {
-        paused = false;
-        if (renderThread != null) {
-            renderThread.setPaused(false);
-            renderThread.requestFrame(true);
-        }
-        if (fallbackView != null && fallbackView.getVisibility() == View.VISIBLE) {
-            fallbackView.setActive(active && !MotionSystem.shouldReduceMotion(getContext()));
-        }
-        scheduleChoreographerLoop();
-    }
-
-    public void onHostPause() {
-        paused = true;
-        Choreographer.getInstance().removeFrameCallback(vsyncCallback);
-        frameCallbackScheduled = false;
-        if (renderThread != null) {
-            renderThread.setPaused(true);
-        }
-        if (fallbackView != null) {
-            fallbackView.setActive(false);
         }
     }
 
@@ -591,12 +599,7 @@ public class AmbientGlareView extends FrameLayout implements TextureView.Surface
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (active && !paused) {
-            if (textureView.isAvailable() && renderThread == null && fallbackView.getVisibility() != View.VISIBLE) {
-                startRenderThread(textureView.getSurfaceTexture(), textureView.getWidth(), textureView.getHeight());
-            }
-            scheduleChoreographerLoop();
-        }
+        updatePauseState(true);
     }
 
     @Override
@@ -605,6 +608,18 @@ public class AmbientGlareView extends FrameLayout implements TextureView.Surface
         frameCallbackScheduled = false;
         stopRenderThread();
         super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onVisibilityChanged(@NonNull View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        updatePauseState(visibility == View.VISIBLE);
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        updatePauseState(visibility == View.VISIBLE);
     }
 
     @Override
@@ -731,10 +746,13 @@ public class AmbientGlareView extends FrameLayout implements TextureView.Surface
                 running = false;
                 lock.notifyAll();
             }
-            try {
-                join(350L);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
+            interrupt();
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+                try {
+                    join(50L);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
             }
         }
 
@@ -958,6 +976,7 @@ public class AmbientGlareView extends FrameLayout implements TextureView.Surface
 
     private static final class FallbackCanvasView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Matrix shaderMatrix = new android.graphics.Matrix();
         private boolean active = false;
         private boolean orbitalMode = false;
         private boolean lightGlassMode = false;
@@ -967,8 +986,70 @@ public class AmbientGlareView extends FrameLayout implements TextureView.Surface
         private int front = 0xFF8AB4F8;
         private final long startMs = SystemClock.uptimeMillis();
 
+        private int cachedW = -1;
+        private int cachedH = -1;
+        private boolean cachedLightGlass = false;
+        private int cachedCool;
+        private int cachedCrest;
+        private int cachedFront;
+        private android.graphics.RadialGradient cachedOrbitalRadial;
+        private android.graphics.SweepGradient cachedOrbitalSweep;
+        private LinearGradient cachedLinearSweep;
+
         FallbackCanvasView(Context context) {
             super(context);
+        }
+
+        private void invalidateShaderCache() {
+            cachedW = -1;
+            cachedH = -1;
+            cachedOrbitalRadial = null;
+            cachedOrbitalSweep = null;
+            cachedLinearSweep = null;
+        }
+
+        private void ensureShaders(int w, int h) {
+            if (cachedW == w && cachedH == h
+                    && cachedLightGlass == lightGlassMode
+                    && cachedCool == cool
+                    && cachedCrest == crest
+                    && cachedFront == front
+                    && cachedOrbitalRadial != null
+                    && cachedOrbitalSweep != null
+                    && cachedLinearSweep != null) {
+                return;
+            }
+            cachedW = w;
+            cachedH = h;
+            cachedLightGlass = lightGlassMode;
+            cachedCool = cool;
+            cachedCrest = crest;
+            cachedFront = front;
+
+            float cx = w * 0.5f;
+            float cy = h * 0.46f;
+            cachedOrbitalRadial = new android.graphics.RadialGradient(
+                    cx, cy, Math.max(w, h) * 0.65f,
+                    new int[]{ColorUtils.setAlphaComponent(cool, lightGlassMode ? 28 : 72),
+                            ColorUtils.setAlphaComponent(crest, lightGlassMode ? 12 : 26), Color.TRANSPARENT},
+                    new float[]{0f, 0.55f, 1f},
+                    Shader.TileMode.CLAMP);
+
+            cachedOrbitalSweep = new android.graphics.SweepGradient(
+                    cx, h * 0.5f,
+                    new int[]{Color.TRANSPARENT, ColorUtils.setAlphaComponent(cool, 165),
+                            ColorUtils.setAlphaComponent(front, 210), ColorUtils.setAlphaComponent(crest, 130),
+                            Color.TRANSPARENT},
+                    new float[]{0f, 0.14f, 0.25f, 0.38f, 0.60f});
+
+            cachedLinearSweep = new LinearGradient(
+                    w * 0.25f, 0f,
+                    -w * 0.25f, h,
+                    new int[]{Color.TRANSPARENT, ColorUtils.setAlphaComponent(cool, 110),
+                            ColorUtils.setAlphaComponent(crest, 140), ColorUtils.setAlphaComponent(front, 110),
+                            Color.TRANSPARENT},
+                    new float[]{0f, 0.3f, 0.5f, 0.7f, 1f},
+                    Shader.TileMode.CLAMP);
         }
 
         void setPalette(int bg, int cool, int crest, int front, boolean lightGlassMode) {
@@ -977,6 +1058,7 @@ public class AmbientGlareView extends FrameLayout implements TextureView.Surface
             this.crest = crest;
             this.front = front;
             this.lightGlassMode = lightGlassMode;
+            invalidateShaderCache();
             invalidate();
         }
 
@@ -996,29 +1078,17 @@ public class AmbientGlareView extends FrameLayout implements TextureView.Surface
             int h = getHeight();
             if (w <= 0 || h <= 0) return;
 
+            ensureShaders(w, h);
             canvas.drawColor(bg);
             if (orbitalMode) {
                 float t = active ? ((SystemClock.uptimeMillis() - startMs) % 2800L) / 2800f : 0.25f;
                 float cx = w * 0.5f;
-                float cy = h * 0.46f;
-                paint.setShader(new android.graphics.RadialGradient(
-                        cx, cy, Math.max(w, h) * 0.65f,
-                        new int[]{ColorUtils.setAlphaComponent(cool, lightGlassMode ? 28 : 72),
-                                ColorUtils.setAlphaComponent(crest, lightGlassMode ? 12 : 26), Color.TRANSPARENT},
-                        new float[]{0f, 0.55f, 1f},
-                        Shader.TileMode.CLAMP));
+                paint.setShader(cachedOrbitalRadial);
                 canvas.drawRect(0f, 0f, w, h, paint);
 
-                android.graphics.SweepGradient sweep = new android.graphics.SweepGradient(
-                        cx, h * 0.5f,
-                        new int[]{Color.TRANSPARENT, ColorUtils.setAlphaComponent(cool, 165),
-                                ColorUtils.setAlphaComponent(front, 210), ColorUtils.setAlphaComponent(crest, 130),
-                                Color.TRANSPARENT},
-                        new float[]{0f, 0.14f, 0.25f, 0.38f, 0.60f});
-                android.graphics.Matrix m = new android.graphics.Matrix();
-                m.postRotate(t * 360f, cx, h * 0.5f);
-                sweep.setLocalMatrix(m);
-                paint.setShader(sweep);
+                shaderMatrix.setRotate(t * 360f, cx, h * 0.5f);
+                cachedOrbitalSweep.setLocalMatrix(shaderMatrix);
+                paint.setShader(cachedOrbitalSweep);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(Math.max(4f, w * 0.06f));
                 canvas.drawRoundRect(0f, 0f, w, h, w * 0.2f, h * 0.2f, paint);
@@ -1027,14 +1097,11 @@ public class AmbientGlareView extends FrameLayout implements TextureView.Surface
             } else {
                 float t = active ? ((SystemClock.uptimeMillis() - startMs) % 3200L) / 3200f : 0.45f;
                 float cx = w * (1.1f - 1.2f * t);
-                paint.setShader(new LinearGradient(
-                        cx + w * 0.25f, 0f,
-                        cx - w * 0.25f, h,
-                        new int[]{Color.TRANSPARENT, ColorUtils.setAlphaComponent(cool, 110),
-                                ColorUtils.setAlphaComponent(crest, 140), ColorUtils.setAlphaComponent(front, 110), Color.TRANSPARENT},
-                        new float[]{0f, 0.3f, 0.5f, 0.7f, 1f},
-                        Shader.TileMode.CLAMP));
+                shaderMatrix.setTranslate(cx, 0f);
+                cachedLinearSweep.setLocalMatrix(shaderMatrix);
+                paint.setShader(cachedLinearSweep);
                 canvas.drawRect(0f, 0f, w, h, paint);
+                paint.setShader(null);
             }
             if (active) {
                 postInvalidateOnAnimation();

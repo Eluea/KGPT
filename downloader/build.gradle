@@ -46,7 +46,13 @@ android {
 android.applicationVariants.all { variant ->
     variant.outputs.all { output ->
         def buildType = variant.buildType.name
-        outputFileName = "KGPT-split-downloader-${buildType}-v4.2.3.apk"
+        def appAndroid = rootProject.findProject(':app')?.extensions?.findByName('android')
+        def verName = appAndroid?.defaultConfig?.versionName
+        if (!verName) {
+            def m = rootProject.file('app/build.gradle').text =~ /versionName\s*=\s*"([^"]+)"/
+            verName = m ? m[0][1] : '4.2.4'
+        }
+        outputFileName = "KGPT-split-downloader-${buildType}-v${verName}.apk"
     }
 }
 

@@ -100,11 +100,13 @@ public class AnimatedSparklesView extends View {
     }
 
     private void startAnimation() {
-        if (animator != null) {
-            animator.cancel();
-            animator = null;
-        }
-        if (tn.eluea.kgpt.util.MotionSystem.shouldReduceMotion(getContext())) {
+        stopAnimation();
+        if (!isAttachedToWindow()
+                || getVisibility() != VISIBLE
+                || getWindowVisibility() != VISIBLE
+                || getWidth() <= 0
+                || getHeight() <= 0
+                || tn.eluea.kgpt.util.MotionSystem.shouldReduceMotion(getContext())) {
             return;
         }
 
@@ -117,6 +119,13 @@ public class AnimatedSparklesView extends View {
             invalidate();
         });
         animator.start();
+    }
+
+    private void stopAnimation() {
+        if (animator != null) {
+            animator.cancel();
+            animator = null;
+        }
     }
 
     private void updateParticles() {
@@ -239,17 +248,32 @@ public class AnimatedSparklesView extends View {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        if (animator != null) {
-            animator.cancel();
-            animator = null;
-        }
+        stopAnimation();
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (getWidth() > 0 && getHeight() > 0) {
+        startAnimation();
+    }
+
+    @Override
+    protected void onVisibilityChanged(@androidx.annotation.NonNull android.view.View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == VISIBLE) {
             startAnimation();
+        } else {
+            stopAnimation();
+        }
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE) {
+            startAnimation();
+        } else {
+            stopAnimation();
         }
     }
 

@@ -181,6 +181,9 @@ public class UpdateWorker extends Worker {
      * Check if there's a cached available update
      */
     public static UpdateInfo getCachedUpdate(Context context) {
+        if (context == null) {
+            return null;
+        }
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
 
         String version = prefs.getString(PREF_AVAILABLE_UPDATE, null);
@@ -189,6 +192,14 @@ public class UpdateWorker extends Worker {
         }
 
         String url = prefs.getString(PREF_AVAILABLE_UPDATE_URL, null);
+        String lowerUrl = url != null ? url.toLowerCase(java.util.Locale.ROOT) : "";
+        if (!UpdateChecker.isVersionNewer(version, tn.eluea.kgpt.BuildConfig.VERSION_NAME)
+                || url == null || url.isEmpty()
+                || lowerUrl.contains("split-downloader") || lowerUrl.contains("-split-")) {
+            clearCachedUpdate(context);
+            return null;
+        }
+
         String changelog = prefs.getString(PREF_AVAILABLE_UPDATE_CHANGELOG, "");
         String checksum = prefs.getString(PREF_AVAILABLE_UPDATE_CHECKSUM, null);
 
@@ -204,12 +215,12 @@ public class UpdateWorker extends Worker {
     }
 
     /**
-     * Format last check time for display
+     * Format last check time for display using localized strings
      */
     public static String getLastCheckTimeFormatted(Context context) {
         long lastCheck = getLastCheckTime(context);
         if (lastCheck == 0) {
-            return "Never";
+            return context.getString(tn.eluea.kgpt.R.string.time_never);
         }
 
         long diff = System.currentTimeMillis() - lastCheck;
@@ -217,14 +228,22 @@ public class UpdateWorker extends Worker {
         long minutes = (diff / (1000 * 60)) % 60;
 
         if (hours > 24) {
-            long days = hours / 24;
-            return days + " day" + (days > 1 ? "s" : "") + " ago";
+            int days = (int) (hours / 24);
+            return days > 1
+                    ? context.getString(tn.eluea.kgpt.R.string.time_days_ago_fmt, days)
+                    : context.getString(tn.eluea.kgpt.R.string.time_day_ago_fmt, days);
         } else if (hours > 0) {
-            return hours + " hour" + (hours > 1 ? "s" : "") + " ago";
+            int h = (int) hours;
+            return h > 1
+                    ? context.getString(tn.eluea.kgpt.R.string.time_hours_ago_fmt, h)
+                    : context.getString(tn.eluea.kgpt.R.string.time_hour_ago_fmt, h);
         } else if (minutes > 0) {
-            return minutes + " minute" + (minutes > 1 ? "s" : "") + " ago";
+            int m = (int) minutes;
+            return m > 1
+                    ? context.getString(tn.eluea.kgpt.R.string.time_minutes_ago_fmt, m)
+                    : context.getString(tn.eluea.kgpt.R.string.time_minute_ago_fmt, m);
         } else {
-            return "Just now";
+            return context.getString(tn.eluea.kgpt.R.string.time_just_now);
         }
     }
 

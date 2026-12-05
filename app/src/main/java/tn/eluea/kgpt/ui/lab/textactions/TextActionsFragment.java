@@ -76,6 +76,9 @@ public class TextActionsFragment extends Fragment {
             restartCountDownTimer.cancel();
             restartCountDownTimer = null;
         }
+        if (configClient != null) {
+            configClient.destroy();
+        }
         super.onDestroyView();
         // Note: Don't call showDockNavigation() here. When going back to LabFragment,
         // LabFragment.onViewCreated will set its dock action. The dock lifecycle is
@@ -165,9 +168,9 @@ public class TextActionsFragment extends Fragment {
             if (action == TextAction.DOWNLOAD) {
                 subtitle.setText(R.string.desc_media_downloader_short);
             } else {
-                String customOverride = requireContext()
-                        .getSharedPreferences("keyboard_gpt", android.content.Context.MODE_PRIVATE)
-                        .getString("text_action_prompt_" + action.name(), null);
+                String customOverride = configClient != null
+                        ? configClient.getString("text_action_prompt_" + action.name(), null)
+                        : null;
                 if (customOverride != null && !customOverride.trim().isEmpty()) {
                     subtitle.setText(customOverride.trim());
                 } else {
@@ -197,11 +200,8 @@ public class TextActionsFragment extends Fragment {
                 } else {
                     enabledActions.remove(action);
                 }
-                if (action == TextAction.DOWNLOAD) {
-                    requireContext().getSharedPreferences("keyboard_gpt", android.content.Context.MODE_PRIVATE)
-                            .edit()
-                            .putBoolean("text_action_disabled_DOWNLOAD", !isChecked)
-                            .apply();
+                if (action == TextAction.DOWNLOAD && configClient != null) {
+                    configClient.putBoolean("text_action_disabled_DOWNLOAD", !isChecked);
                 }
                 saveEnabledActions();
                 showSaveConfirmation();
@@ -466,8 +466,8 @@ public class TextActionsFragment extends Fragment {
 
         if (!actions.isEmpty() && !actions.contains(TextAction.DOWNLOAD)
                 && DownloaderBridge.isSplitInstalled(requireContext())) {
-            boolean explicitlyDisabled = requireContext().getSharedPreferences("keyboard_gpt", android.content.Context.MODE_PRIVATE)
-                    .getBoolean("text_action_disabled_DOWNLOAD", false);
+            boolean explicitlyDisabled = configClient != null
+                    && configClient.getBoolean("text_action_disabled_DOWNLOAD", false);
             if (!explicitlyDisabled) {
                 actions.add(TextAction.DOWNLOAD);
             }

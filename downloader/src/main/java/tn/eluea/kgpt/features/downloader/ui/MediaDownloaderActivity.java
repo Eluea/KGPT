@@ -54,7 +54,11 @@ public class MediaDownloaderActivity extends AppCompatActivity {
     private View layoutCoreCheckingProgress, layoutCoreDownloadingProgress;
     private com.google.android.material.progressindicator.LinearProgressIndicator progressCoreDownload;
     private MaterialButton btnCoreAction;
-    private final java.util.concurrent.ExecutorService coreExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService coreExecutor = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "KGPT_DlCoreCheck");
+        t.setDaemon(true);
+        return t;
+    });
 
     // Native In-App Download Hooks
     private View sectionNativeHooks, rowHookYoutube, rowHookYtmusic, dividerHooks;
@@ -412,7 +416,7 @@ public class MediaDownloaderActivity extends AppCompatActivity {
             DownloaderEngine.getInstance().init(this);
             try {
                 com.yausername.youtubedl_android.YoutubeDL.UpdateStatus status =
-                        com.yausername.youtubedl_android.YoutubeDL.getInstance().updateYoutubeDL(this, com.yausername.youtubedl_android.YoutubeDL.UpdateChannel._STABLE);
+                        DownloaderEngine.getInstance().safeUpdateYoutubeDL(this);
 
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;

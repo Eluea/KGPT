@@ -150,29 +150,70 @@ public class HookManager {
 
     public static Method findMethod(Class<?> clazz, String methodName, Class<?>[] paramTypes) {
         if (clazz == null || methodName == null) return null;
+        if (paramTypes == null) {
+            for (Method m : clazz.getDeclaredMethods()) {
+                if (m.getName().equals(methodName)) return m;
+            }
+            for (Method m : clazz.getMethods()) {
+                if (m.getName().equals(methodName)) return m;
+            }
+            return null;
+        }
         try {
-            return clazz.getDeclaredMethod(methodName, paramTypes != null ? paramTypes : new Class<?>[0]);
+            return clazz.getDeclaredMethod(methodName, paramTypes);
         } catch (NoSuchMethodException e) {
             try {
-                return clazz.getMethod(methodName, paramTypes != null ? paramTypes : new Class<?>[0]);
+                return clazz.getMethod(methodName, paramTypes);
             } catch (NoSuchMethodException e2) {
-                // Fuzzy match fallback
-                for (Method m : clazz.getDeclaredMethods()) {
-                    if (m.getName().equals(methodName)) {
-                        if (paramTypes == null || m.getParameterCount() == paramTypes.length) {
-                            return m;
-                        }
-                    }
-                }
-                for (Method m : clazz.getMethods()) {
-                    if (m.getName().equals(methodName)) {
-                        if (paramTypes == null || m.getParameterCount() == paramTypes.length) {
-                            return m;
-                        }
-                    }
-                }
+                // Pass 1: Fuzzy match requiring compatible parameter types to avoid overload collisions.
+                Method candidate = findFuzzyMethod(clazz.getDeclaredMethods(), methodName, paramTypes, true);
+                if (candidate != null) return candidate;
+                candidate = findFuzzyMethod(clazz.getMethods(), methodName, paramTypes, true);
+                if (candidate != null) return candidate;
+
+                // Pass 2: Parameter-count fallback only when no type-compatible overload matched.
+                candidate = findFuzzyMethod(clazz.getDeclaredMethods(), methodName, paramTypes, false);
+                if (candidate != null) return candidate;
+                return findFuzzyMethod(clazz.getMethods(), methodName, paramTypes, false);
+            }
+        }
+    }
+
+    private static Method findFuzzyMethod(Method[] methods, String methodName,
+                                          Class<?>[] expected, boolean checkTypes) {
+        for (Method m : methods) {
+            if (!m.getName().equals(methodName)) continue;
+            Class<?>[] actual = m.getParameterTypes();
+            if (actual.length != expected.length) continue;
+            if (!checkTypes || areParametersCompatible(actual, expected)) {
+                return m;
             }
         }
         return null;
+    }
+
+    private static boolean areParametersCompatible(Class<?>[] actual, Class<?>[] expected) {
+        for (int i = 0; i < actual.length; i++) {
+            Class<?> exp = expected[i];
+            Class<?> act = actual[i];
+            if (exp == null || exp == act) continue;
+            if (act.isAssignableFrom(exp) || exp.isAssignableFrom(act)) continue;
+            if (wrapPrimitive(act) == wrapPrimitive(exp)) continue;
+            return false;
+        }
+        return true;
+    }
+
+    private static Class<?> wrapPrimitive(Class<?> cls) {
+        if (cls == null || !cls.isPrimitive()) return cls;
+        if (cls == boolean.class) return Boolean.class;
+        if (cls == int.class) return Integer.class;
+        if (cls == long.class) return Long.class;
+        if (cls == float.class) return Float.class;
+        if (cls == double.class) return Double.class;
+        if (cls == byte.class) return Byte.class;
+        if (cls == short.class) return Short.class;
+        if (cls == char.class) return Character.class;
+        return cls;
     }
 }

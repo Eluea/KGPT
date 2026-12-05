@@ -52,6 +52,7 @@ public class BlurControlActivity extends AppCompatActivity {
     private static final String PREF_MATERIAL_YOU_BLUR = "material_you_blur";
     private static final String PREF_BLUR_INTENSITY = "blur_intensity";
     private static final String PREF_BLUR_TINT_COLOR = "blur_tint_color";
+    private static final String PREF_MANUAL_BLUR_TINT = "manual_blur_tint";
 
     private SharedPreferences prefs;
     private MaterialSwitch switchBlurEnabled;
@@ -68,6 +69,7 @@ public class BlurControlActivity extends AppCompatActivity {
     private int selectedColor; // Current effective color
     private int manualColor; // Saved manual color
     private FloatingBottomSheet colorPickerSheet;
+    private boolean isLoadingSettings = false;
 
     @Override
     protected void attachBaseContext(android.content.Context newBase) {
@@ -100,7 +102,8 @@ public class BlurControlActivity extends AppCompatActivity {
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         tn.eluea.kgpt.ui.view.WinterModeHelper.attach(this);
 
-        manualColor = prefs.getInt(PREF_BLUR_TINT_COLOR, Color.TRANSPARENT);
+        manualColor = prefs.getInt(PREF_MANUAL_BLUR_TINT,
+                prefs.getInt(PREF_BLUR_TINT_COLOR, Color.TRANSPARENT));
 
         initViews();
         loadSettings();
@@ -126,25 +129,30 @@ public class BlurControlActivity extends AppCompatActivity {
     }
 
     private void loadSettings() {
-        boolean blurEnabled = prefs.getBoolean(PREF_BLUR_ENABLED, true);
-        boolean materialYouBlur = prefs.getBoolean(PREF_MATERIAL_YOU_BLUR, false);
-        int intensity = prefs.getInt(PREF_BLUR_INTENSITY, 25);
+        isLoadingSettings = true;
+        try {
+            boolean blurEnabled = prefs.getBoolean(PREF_BLUR_ENABLED, true);
+            boolean materialYouBlur = prefs.getBoolean(PREF_MATERIAL_YOU_BLUR, false);
+            int intensity = prefs.getInt(PREF_BLUR_INTENSITY, 25);
 
-        switchBlurEnabled.setChecked(blurEnabled);
-        switchMaterialYouBlur.setChecked(materialYouBlur);
-        sliderIntensity.setValue(intensity);
-        tvIntensityValue.setText(intensity + "%");
+            switchBlurEnabled.setChecked(blurEnabled);
+            switchMaterialYouBlur.setChecked(materialYouBlur);
+            sliderIntensity.setValue(intensity);
+            tvIntensityValue.setText(intensity + "%");
 
-        refreshEffectiveColor();
+            refreshEffectiveColor();
 
-        // Auto-enable system window blurs if enabled
-        if (blurEnabled) {
-            tn.eluea.kgpt.util.SystemBlurHelper.enableSystemWindowBlurs(this);
+            // Auto-enable system window blurs if enabled
+            if (blurEnabled) {
+                tn.eluea.kgpt.util.SystemBlurHelper.enableSystemWindowBlurs(this);
+            }
+
+            // Update visibility
+            updateCustomizationVisibility(blurEnabled);
+            updateManualSettingsVisibility(materialYouBlur);
+        } finally {
+            isLoadingSettings = false;
         }
-
-        // Update visibility
-        updateCustomizationVisibility(blurEnabled);
-        updateManualSettingsVisibility(materialYouBlur);
     }
 
     private void refreshEffectiveColor() {
@@ -179,9 +187,17 @@ public class BlurControlActivity extends AppCompatActivity {
         prefs.edit().putInt(PREF_BLUR_TINT_COLOR, selectedColor).apply();
     }
 
+    private void syncBlurEnabledToProvider(boolean enabled) {
+        if (tn.eluea.kgpt.SPManager.isReady()) {
+            tn.eluea.kgpt.SPManager.getInstance().getConfigClient().putBoolean(PREF_BLUR_ENABLED, enabled);
+        }
+    }
+
     private void setupListeners() {
         switchBlurEnabled.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isLoadingSettings) return;
             prefs.edit().putBoolean(PREF_BLUR_ENABLED, isChecked).apply();
+            syncBlurEnabledToProvider(isChecked);
             if (isChecked) {
                 tn.eluea.kgpt.util.SystemBlurHelper.enableSystemWindowBlurs(this);
                 if (buttonView.isPressed() && !tn.eluea.kgpt.util.SystemBlurHelper.isCrossWindowBlurSupported(this)) {
@@ -192,12 +208,14 @@ public class BlurControlActivity extends AppCompatActivity {
         });
 
         switchMaterialYouBlur.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isLoadingSettings) return;
             prefs.edit().putBoolean(PREF_MATERIAL_YOU_BLUR, isChecked).apply();
             updateManualSettingsVisibility(isChecked);
             refreshEffectiveColor();
         });
 
         sliderIntensity.addOnChangeListener((slider, value, fromUser) -> {
+            if (isLoadingSettings || !fromUser) return;
             int intValue = (int) value;
             tvIntensityValue.setText(intValue + "%");
             prefs.edit().putInt(PREF_BLUR_INTENSITY, intValue).apply();
@@ -213,8 +231,10 @@ public class BlurControlActivity extends AppCompatActivity {
                     .putBoolean(PREF_BLUR_ENABLED, true)
                     .putBoolean(PREF_MATERIAL_YOU_BLUR, false)
                     .putInt(PREF_BLUR_INTENSITY, 25)
+                    .putInt(PREF_MANUAL_BLUR_TINT, Color.TRANSPARENT)
                     .putInt(PREF_BLUR_TINT_COLOR, Color.TRANSPARENT)
                     .apply();
+            syncBlurEnabledToProvider(true);
 
             manualColor = Color.TRANSPARENT;
             selectedColor = Color.TRANSPARENT;
@@ -412,7 +432,7 @@ public class BlurControlActivity extends AppCompatActivity {
         btnSave.setOnClickListener(v -> {
             manualColor = selectedColor;
             prefs.edit()
-                    .putInt("manual_blur_tint", manualColor) // Save selection
+                    .putInt(PREF_MANUAL_BLUR_TINT, manualColor) // Save selection
                     .putInt(PREF_BLUR_TINT_COLOR, manualColor) // Save selection
                     .apply();
 

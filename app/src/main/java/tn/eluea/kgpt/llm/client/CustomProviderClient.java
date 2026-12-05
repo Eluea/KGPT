@@ -78,7 +78,12 @@ public class CustomProviderClient extends LanguageModelClient {
         String fullUrl = baseUrl + endpoint;
 
         if (provider.getAuthType() == CustomProvider.AuthType.QUERY_PARAM && getApiKey() != null) {
-            fullUrl += (fullUrl.contains("?") ? "&" : "?") + "key=" + getApiKey();
+            try {
+                String encodedKey = java.net.URLEncoder.encode(getApiKey(), java.nio.charset.StandardCharsets.UTF_8.name());
+                fullUrl += (fullUrl.contains("?") ? "&" : "?") + "key=" + encodedKey;
+            } catch (java.io.UnsupportedEncodingException ignored) {
+                fullUrl += (fullUrl.contains("?") ? "&" : "?") + "key=" + getApiKey();
+            }
         }
 
         HttpURLConnection con;
@@ -213,7 +218,8 @@ public class CustomProviderClient extends LanguageModelClient {
      * Test connection to this custom provider
      */
     public static void testConnection(CustomProvider provider, String apiKey, TestCallback callback) {
-        new Thread(() -> {
+        tn.eluea.kgpt.util.AppExecutors.io().execute(() -> {
+            HttpURLConnection con = null;
             try {
                 String baseUrl = provider.getBaseUrl();
                 while (baseUrl.endsWith("/")) {
@@ -223,10 +229,15 @@ public class CustomProviderClient extends LanguageModelClient {
                 String fullUrl = baseUrl + endpoint;
 
                 if (provider.getAuthType() == CustomProvider.AuthType.QUERY_PARAM && apiKey != null && !apiKey.isEmpty()) {
-                    fullUrl += (fullUrl.contains("?") ? "&" : "?") + "key=" + apiKey;
+                    try {
+                        String encodedKey = java.net.URLEncoder.encode(apiKey, java.nio.charset.StandardCharsets.UTF_8.name());
+                        fullUrl += (fullUrl.contains("?") ? "&" : "?") + "key=" + encodedKey;
+                    } catch (java.io.UnsupportedEncodingException ignored) {
+                        fullUrl += (fullUrl.contains("?") ? "&" : "?") + "key=" + apiKey;
+                    }
                 }
 
-                HttpURLConnection con = (HttpURLConnection) URI.create(fullUrl).toURL().openConnection();
+                con = (HttpURLConnection) URI.create(fullUrl).toURL().openConnection();
                 con.setConnectTimeout(8000);
                 con.setReadTimeout(12000);
                 con.setRequestMethod("POST");
@@ -260,12 +271,24 @@ public class CustomProviderClient extends LanguageModelClient {
                     }
                 } else {
                     InputStream errStream = con.getErrorStream();
-                    String err = errStream != null ? new BufferedReader(new InputStreamReader(errStream)).lines().collect(Collectors.joining("")) : "HTTP " + code;
+                    String err = "HTTP " + code;
+                    if (errStream != null) {
+                        try (BufferedReader reader = new BufferedReader(new InputStreamReader(errStream))) {
+                            err = reader.lines().collect(Collectors.joining(""));
+                        }
+                    }
                     callback.onError("HTTP " + code + ": " + err);
                 }
             } catch (Exception e) {
                 callback.onError(e.getMessage() != null ? e.getMessage() : e.toString());
+            } finally {
+                if (con != null) {
+                    try {
+                        con.disconnect();
+                    } catch (Throwable ignored) {
+                    }
+                }
             }
-        }).start();
+        });
     }
 }

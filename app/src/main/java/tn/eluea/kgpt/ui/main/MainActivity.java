@@ -223,19 +223,28 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void attachSnowScrollHooksRecursively(View view) {
-        if (view == null) return;
-        if (view instanceof androidx.core.widget.NestedScrollView) {
-            ((androidx.core.widget.NestedScrollView) view).setOnScrollChangeListener(
-                    (androidx.core.widget.NestedScrollView.OnScrollChangeListener) (v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
-                        onContentScrolled(scrollY - oldScrollY);
+        if (view == null || view == snowfallView) return;
+        if ((view instanceof androidx.core.widget.NestedScrollView || view instanceof android.widget.ScrollView)
+                && !Boolean.TRUE.equals(view.getTag(R.id.tag_snow_scroll_hooked))) {
+            view.setTag(R.id.tag_snow_scroll_hooked, Boolean.TRUE);
+            view.setTag(R.id.tag_snow_prev_scroll_y, view.getScrollY());
+            android.view.ViewTreeObserver vto = view.getViewTreeObserver();
+            if (vto.isAlive()) {
+                vto.addOnScrollChangedListener(() -> {
+                    int cur = view.getScrollY();
+                    Object prevObj = view.getTag(R.id.tag_snow_prev_scroll_y);
+                    int prev = (prevObj instanceof Integer) ? (Integer) prevObj : cur;
+                    int dy = cur - prev;
+                    if (Math.abs(dy) > 1) {
+                        view.setTag(R.id.tag_snow_prev_scroll_y, cur);
+                        onContentScrolled(dy);
                         scheduleSnowObstacleRefresh(180L);
-                    });
-        } else if (view instanceof android.widget.ScrollView) {
-            view.getViewTreeObserver().addOnScrollChangedListener(() -> {
-                onContentScrolled(40f);
-                scheduleSnowObstacleRefresh(180L);
-            });
-        } else if (view instanceof androidx.recyclerview.widget.RecyclerView) {
+                    }
+                });
+            }
+        } else if (view instanceof androidx.recyclerview.widget.RecyclerView
+                && !Boolean.TRUE.equals(view.getTag(R.id.tag_snow_scroll_hooked))) {
+            view.setTag(R.id.tag_snow_scroll_hooked, Boolean.TRUE);
             ((androidx.recyclerview.widget.RecyclerView) view).addOnScrollListener(
                     new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
                         @Override
@@ -327,6 +336,23 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
         }, true);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (snowfallView != null) {
+            snowfallView.setHostPaused(false);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        if (snowfallView != null) {
+            snowfallView.removeCallbacks(refreshSnowObstaclesTask);
+            snowfallView.setHostPaused(true);
+        }
+        super.onPause();
     }
 
     @Override

@@ -53,7 +53,7 @@
             android:background="@drawable/bg_version_chip"
             android:paddingHorizontal="10dp"
             android:paddingVertical="4dp"
-            android:text="v4.2.3"
+            android:text="v4.2.4"
             android:textColor="?attr/colorTertiary"
             android:textSize="12sp"
             android:textStyle="bold" />

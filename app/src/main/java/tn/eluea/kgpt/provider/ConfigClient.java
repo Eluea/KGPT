@@ -55,10 +55,23 @@ public class ConfigClient {
     // so early saves before XposedService binds are NEVER masked by stale remote data!
     // ALL writes are DUAL (provider + remote) and synced on XposedService bind.
     private volatile android.content.SharedPreferences remotePrefs = null;
+    private volatile long remoteGeneration = -1L;
     private volatile long lastRemoteAttempt = 0L;
     private static final long REMOTE_RETRY_MS = 500L;
 
+    public void invalidateRemoteCache() {
+        remotePrefs = null;
+        remoteGeneration = -1L;
+    }
+
     private android.content.SharedPreferences getRemote() {
+        if (mIsSelfApp) {
+            long currentGen = tn.eluea.kgpt.util.LSPosedHelper.getServiceGeneration();
+            if (remoteGeneration != currentGen) {
+                remotePrefs = null;
+                remoteGeneration = currentGen;
+            }
+        }
         android.content.SharedPreferences existing = remotePrefs;
         if (existing != null) {
             return existing;
@@ -81,9 +94,11 @@ public class ConfigClient {
                         tn.eluea.kgpt.util.LSPosedHelper.getService();
                 if (svc != null) {
                     remotePrefs = svc.getRemotePreferences("kgpt_config");
+                    remoteGeneration = tn.eluea.kgpt.util.LSPosedHelper.getServiceGeneration();
                 }
             }
         } catch (Throwable t) {
+            remotePrefs = null;
             Log.w(TAG, "Remote preferences unavailable: " + t.getMessage());
         }
         return remotePrefs;
@@ -117,6 +132,7 @@ public class ConfigClient {
                 int keyIdx = cursor.getColumnIndex(ConfigProvider.COLUMN_KEY);
                 int valIdx = cursor.getColumnIndex(ConfigProvider.COLUMN_VALUE);
                 int typeIdx = cursor.getColumnIndex(ConfigProvider.COLUMN_TYPE);
+                java.util.Set<String> presentKeys = new java.util.HashSet<>();
                 int synced = 0;
                 while (cursor.moveToNext()) {
                     if (keyIdx < 0 || valIdx < 0) break;
@@ -124,6 +140,7 @@ public class ConfigClient {
                     String v = cursor.getString(valIdx);
                     String type = typeIdx >= 0 ? cursor.getString(typeIdx) : ConfigProvider.TYPE_STRING;
                     if (k == null || v == null) continue;
+                    presentKeys.add(k);
                     if (ConfigProvider.TYPE_BOOLEAN.equals(type)) {
                         editor.putBoolean(k, Boolean.parseBoolean(v));
                     } else if (ConfigProvider.TYPE_INT.equals(type)) {
@@ -136,6 +153,18 @@ public class ConfigClient {
                         editor.putString(k, v);
                     }
                     synced++;
+                }
+                // Prune keys deleted from ConfigProvider while XposedService was unbound
+                try {
+                    java.util.Map<String, ?> remoteAll = rp.getAll();
+                    if (remoteAll != null) {
+                        for (String existingKey : remoteAll.keySet()) {
+                            if (existingKey != null && !presentKeys.contains(existingKey)) {
+                                editor.remove(existingKey);
+                            }
+                        }
+                    }
+                } catch (Throwable ignoredPrune) {
                 }
                 commitOrApply(editor);
                 Log.d(TAG, "Synced " + synced + " entries from ConfigProvider to RemotePreferences");
@@ -170,10 +199,14 @@ public class ConfigClient {
     }
 
     public ConfigClient(Context context) {
+        this(context, true);
+    }
+
+    public ConfigClient(Context context, boolean registerObserver) {
         mContext = context;
         mIsSelfApp = context != null && "tn.eluea.kgpt".equals(context.getPackageName());
         mResolver = context.getContentResolver();
-        if (mIsSelfApp) {
+        if (mIsSelfApp && registerObserver) {
             setupObserver();
         }
     }
@@ -321,6 +354,28 @@ public class ConfigClient {
             Log.w(TAG, "Cache operation failed for key: " + key, e);
         }
 
+        if (value == null) {
+            try {
+                Uri deleteUri = Uri.withAppendedPath(ConfigProvider.CONTENT_URI, key);
+                mResolver.delete(deleteUri, null, null);
+            } catch (Exception e) {
+                Log.w(TAG, "Provider delete failed for: " + key + " - " + e.getMessage());
+            }
+
+            if (mIsSelfApp) {
+                try {
+                    android.content.SharedPreferences rp = getRemote();
+                    if (rp != null) {
+                        commitOrApply(rp.edit().remove(key));
+                    }
+                } catch (Exception e) {
+                    remotePrefs = null;
+                    Log.w(TAG, "remote remove failed for: " + key + " - " + e.getMessage());
+                }
+            }
+            return;
+        }
+
         ContentValues cv = new ContentValues();
         cv.put(ConfigProvider.COLUMN_KEY, key);
         cv.put(ConfigProvider.COLUMN_VALUE, value);
@@ -341,6 +396,7 @@ public class ConfigClient {
                     commitOrApply(rp.edit().putString(key, value));
                 }
             } catch (Exception e) {
+                remotePrefs = null;
                 Log.w(TAG, "remote putString failed for: " + key + " - " + e.getMessage());
             }
         }

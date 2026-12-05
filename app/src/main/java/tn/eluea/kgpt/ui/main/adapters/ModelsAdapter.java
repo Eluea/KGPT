@@ -55,9 +55,12 @@ public class ModelsAdapter extends RecyclerView.Adapter<ModelsAdapter.ModelViewH
     }
 
     private final List<ProviderItem> items = new ArrayList<>();
+    private final java.util.Set<ModelViewHolder> activeHolders =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     private LanguageModel selectedBuiltinModel;
     private String selectedCustomProviderId;
     private final OnModelSelectedListener listener;
+    private boolean hostPaused = false;
 
     public ModelsAdapter(List<LanguageModel> builtinModels,
                          List<CustomProvider> customProviders,
@@ -124,10 +127,49 @@ public class ModelsAdapter extends RecyclerView.Adapter<ModelsAdapter.ModelViewH
     }
 
     @Override
+    public void onViewAttachedToWindow(@NonNull ModelViewHolder holder) {
+        super.onViewAttachedToWindow(holder);
+        activeHolders.add(holder);
+        if (holder.ambientGlareShader != null && !hostPaused
+                && holder.ambientGlareShader.getVisibility() == View.VISIBLE) {
+            holder.ambientGlareShader.onHostResume();
+        }
+    }
+
+    @Override
+    public void onViewDetachedFromWindow(@NonNull ModelViewHolder holder) {
+        activeHolders.remove(holder);
+        if (holder.ambientGlareShader != null) {
+            holder.ambientGlareShader.onHostPause();
+        }
+        super.onViewDetachedFromWindow(holder);
+    }
+
+    @Override
     public void onViewRecycled(@NonNull ModelViewHolder holder) {
+        activeHolders.remove(holder);
         super.onViewRecycled(holder);
         if (holder.ambientGlareShader != null) {
             holder.ambientGlareShader.stopLoop();
+        }
+    }
+
+    public void onHostPause() {
+        hostPaused = true;
+        for (ModelViewHolder holder : activeHolders) {
+            if (holder != null && holder.ambientGlareShader != null) {
+                holder.ambientGlareShader.onHostPause();
+            }
+        }
+    }
+
+    public void onHostResume() {
+        hostPaused = false;
+        for (ModelViewHolder holder : activeHolders) {
+            if (holder != null && holder.ambientGlareShader != null
+                    && holder.ambientGlareShader.getVisibility() == View.VISIBLE) {
+                holder.ambientGlareShader.onHostResume();
+            }
         }
     }
 
@@ -202,6 +244,11 @@ public class ModelsAdapter extends RecyclerView.Adapter<ModelsAdapter.ModelViewH
                             p.lightGlassMode ? 1.12f : 1.18f, p.lightGlassMode ? 0.05f : 0.045f, !isRtl);
                     ambientGlareShader.setPaletteColors(p.bg, p.cool, p.crest, p.front, p.lightGlassMode);
                     ambientGlareShader.setActive(true);
+                    if (hostPaused) {
+                        ambientGlareShader.onHostPause();
+                    } else {
+                        ambientGlareShader.onHostResume();
+                    }
                 }
                 tvModelName.setTextColor(p.titleColor);
             } else {

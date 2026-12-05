@@ -212,7 +212,7 @@ public class VisionGalleryFragment extends Fragment {
         MaterialButton btnDelete = sheetView.findViewById(R.id.btn_delete);
 
         tvTitle.setText(R.string.vision_action_clear_all);
-        tvMsg.setText(R.string.vision_gallery_title);
+        tvMsg.setText(R.string.vision_clear_all_confirm);
         btnDelete.setText(R.string.vision_action_clear_all);
 
         btnCancel.setOnClickListener(v -> sheet.dismiss());

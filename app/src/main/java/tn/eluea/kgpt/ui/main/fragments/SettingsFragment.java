@@ -184,6 +184,10 @@ public class SettingsFragment extends Fragment {
     public void onDestroyView() {
         isThemeTransitionPending = false;
         isUpdatingSwitches = false;
+        if (backupManager != null) {
+            backupManager.destroy();
+            backupManager = null;
+        }
         super.onDestroyView();
     }
 
@@ -689,18 +693,18 @@ public class SettingsFragment extends Fragment {
         // Request root access first
         Toast.makeText(requireContext(), R.string.msg_requesting_root, Toast.LENGTH_SHORT).show();
 
-        new Thread(() -> {
+        tn.eluea.kgpt.util.AppExecutors.io().execute(() -> {
             boolean hasRoot = logExporter.requestRootAccess();
 
-            if (getActivity() != null) {
-                getActivity().runOnUiThread(() -> {
+            android.app.Activity activity = getActivity();
+            if (activity != null) {
+                activity.runOnUiThread(() -> {
+                    if (!isAdded() || getContext() == null) return;
                     if (hasRoot) {
                         Toast.makeText(requireContext(), getString(R.string.root_access_granted), Toast.LENGTH_SHORT)
                                 .show();
                     } else {
-                        Toast.makeText(requireContext(), R.string.msg_root_denied, // Should be
-                                                                                   // resource
-                                                                                   // but minor
+                        Toast.makeText(requireContext(), R.string.msg_root_denied,
                                 Toast.LENGTH_SHORT).show();
                     }
 
@@ -712,7 +716,7 @@ public class SettingsFragment extends Fragment {
                     exportLogsLauncher.launch(intent);
                 });
             }
-        }).start();
+        });
     }
 
     private int getCurrentTextWindowChars() {
@@ -852,11 +856,13 @@ public class SettingsFragment extends Fragment {
     private void performExportLogs(Uri uri) {
         Toast.makeText(requireContext(), R.string.msg_exporting_logs, Toast.LENGTH_SHORT).show();
 
-        new Thread(() -> {
+        tn.eluea.kgpt.util.AppExecutors.io().execute(() -> {
             LogExporter.ExportResult result = logExporter.exportLogs(uri);
 
-            if (getActivity() != null) {
-                getActivity().runOnUiThread(() -> {
+            android.app.Activity activity = getActivity();
+            if (activity != null) {
+                activity.runOnUiThread(() -> {
+                    if (!isAdded() || getContext() == null) return;
                     if (result.success) {
                         showExportSuccessBottomSheet(result);
                     } else {
@@ -866,7 +872,7 @@ public class SettingsFragment extends Fragment {
                     }
                 });
             }
-        }).start();
+        });
     }
 
     private void showExportSuccessBottomSheet(LogExporter.ExportResult result) {
@@ -1034,15 +1040,19 @@ public class SettingsFragment extends Fragment {
         LinearLayout changelogContent = sheetView.findViewById(R.id.changelog_content);
 
         addChangelogEntry(changelogContent, getString(R.string.tag_fixed),
-                getString(R.string.changelog_4_2_3_item1),
+                getString(R.string.changelog_4_2_4_item1),
+                colorPrimary, colorOnPrimary);
+
+        addChangelogEntry(changelogContent, getString(R.string.tag_fixed),
+                getString(R.string.changelog_4_2_4_item2),
                 colorPrimary, colorOnPrimary);
 
         addChangelogEntry(changelogContent, getString(R.string.tag_improved),
-                getString(R.string.changelog_4_2_3_item2),
+                getString(R.string.changelog_4_2_4_item3),
                 colorPrimary, colorOnPrimary);
 
         addChangelogEntry(changelogContent, getString(R.string.tag_improved),
-                getString(R.string.changelog_4_2_3_item3),
+                getString(R.string.changelog_4_2_4_item4),
                 colorPrimary, colorOnPrimary);
 
         MaterialButton btnClose = sheetView.findViewById(R.id.btn_close);

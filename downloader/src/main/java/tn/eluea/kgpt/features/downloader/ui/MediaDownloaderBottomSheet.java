@@ -76,7 +76,12 @@ public class MediaDownloaderBottomSheet {
     private final String mediaUrl;
     private FloatingBottomSheet dialog;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "KGPT_DlSheetImg");
+        t.setDaemon(true);
+        return t;
+    });
+    private MediaDownloadService.DownloadEventListener activeServiceListener;
 
     // Main views
     private View rootView;
@@ -196,7 +201,12 @@ public class MediaDownloaderBottomSheet {
         setupListeners();
 
         dialog.setOnDismissListener(d -> {
-            MediaDownloadService.setDownloadEventListener(null);
+            imageExecutor.shutdownNow();
+            if (lottieLoading != null) lottieLoading.cancelAnimation();
+            if (lottieSuccess != null) lottieSuccess.cancelAnimation();
+            if (lottieTurboSpeed != null) lottieTurboSpeed.cancelAnimation();
+            MediaDownloadService.clearDownloadEventListener(activeServiceListener);
+            activeServiceListener = null;
             if (onDismissCallback != null) {
                 onDismissCallback.run();
             }
@@ -448,7 +458,8 @@ public class MediaDownloaderBottomSheet {
 
         if (btnDownloadBackground != null) {
             btnDownloadBackground.setOnClickListener(v -> {
-                MediaDownloadService.setDownloadEventListener(null);
+                MediaDownloadService.clearDownloadEventListener(activeServiceListener);
+                activeServiceListener = null;
                 dialog.dismiss();
             });
         }
@@ -1682,7 +1693,7 @@ public class MediaDownloaderBottomSheet {
         MediaDownloadService.startDownload(context, options, title);
 
         // Attach listener
-        MediaDownloadService.setDownloadEventListener(new MediaDownloadService.DownloadEventListener() {
+        activeServiceListener = new MediaDownloadService.DownloadEventListener() {
             @Override
             public void onProgress(String processId, float progress, long etaInSeconds, String line) {
                 if (progress <= 0) {
@@ -1722,7 +1733,8 @@ public class MediaDownloaderBottomSheet {
                     tvDownloadProgressText.setText("Download failed: " + e.getMessage());
                 }
             }
-        });
+        };
+        MediaDownloadService.setDownloadEventListener(activeServiceListener);
     }
 
     private void setupSuccessLottieColors() {

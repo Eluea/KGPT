@@ -125,18 +125,38 @@ public final class VisionGeminiClient {
         return VisionIntentClassifier.OutputIntent.TEXT;
     }
 
+    static String buildUploadCacheKey(String apiKey, String baseUrl, String sha256Hex) {
+        if (sha256Hex == null || sha256Hex.isEmpty()) {
+            return null;
+        }
+        String keyHash;
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest((apiKey != null ? apiKey : "").getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(16);
+            for (int i = 0; i < Math.min(8, digest.length); i++) {
+                sb.append(String.format(java.util.Locale.ROOT, "%02x", digest[i]));
+            }
+            keyHash = sb.toString();
+        } catch (Throwable ignored) {
+            keyHash = String.valueOf((apiKey != null ? apiKey : "").hashCode());
+        }
+        return baseUrl + "|" + keyHash + "|" + sha256Hex;
+    }
+
     public String uploadWebpBinary(String apiKey, String baseUrl, File webpFile, String sha256Hex)
             throws IOException {
-        if (sha256Hex != null && !sha256Hex.isEmpty()) {
+        String host = normalizeBaseUrl(baseUrl);
+        String cacheKey = buildUploadCacheKey(apiKey, host, sha256Hex);
+        if (cacheKey != null) {
             synchronized (sUploadedFileCache) {
-                CachedFile hit = sUploadedFileCache.get(sha256Hex);
+                CachedFile hit = sUploadedFileCache.get(cacheKey);
                 if (hit != null && (System.currentTimeMillis() - hit.cachedAtMs) < UPLOAD_CACHE_TTL_MS) {
                     return hit.uri;
                 }
             }
         }
 
-        String host = normalizeBaseUrl(baseUrl);
         long numBytes = webpFile.length();
         JSONObject startMeta = new JSONObject();
         try {
@@ -215,9 +235,9 @@ public final class VisionGeminiClient {
             if (fileUri.isEmpty()) {
                 throw new IOException("Files API missing file.uri in response");
             }
-            if (sha256Hex != null && !sha256Hex.isEmpty()) {
+            if (cacheKey != null) {
                 synchronized (sUploadedFileCache) {
-                    sUploadedFileCache.put(sha256Hex, new CachedFile(fileUri, System.currentTimeMillis()));
+                    sUploadedFileCache.put(cacheKey, new CachedFile(fileUri, System.currentTimeMillis()));
                 }
             }
             return fileUri;
@@ -702,24 +722,28 @@ public final class VisionGeminiClient {
         if (parent != null && !parent.exists()) {
             parent.mkdirs();
         }
-        String sanitized = base64.replace("\n", "").replace("\r", "").trim();
-        // Process in 64KB multiples of 4 chars to keep decoding transient memory tiny
+        // Stream base64 characters into a reusable fixed 64KB char buffer skipping whitespace
+        // directly from the input String without duplicating multi-MB Strings via .replace().
         final int chunkChars = 65536;
+        final char[] buffer = new char[chunkChars];
+        int buffered = 0;
+        int len = base64.length();
         try (FileOutputStream fos = new FileOutputStream(outFile)) {
-            int len = sanitized.length();
-            int offset = 0;
-            while (offset < len) {
-                int end = Math.min(len, offset + chunkChars);
-                if (end < len) {
-                    // Align chunk boundary to a multiple of 4 base64 characters
-                    end -= (end - offset) % 4;
+            for (int i = 0; i < len; i++) {
+                char c = base64.charAt(i);
+                if (c <= ' ') {
+                    continue;
                 }
-                if (end <= offset) {
-                    end = len;
+                buffer[buffered++] = c;
+                if (buffered == chunkChars) {
+                    byte[] decoded = Base64.decode(new String(buffer, 0, buffered), Base64.DEFAULT);
+                    fos.write(decoded);
+                    buffered = 0;
                 }
-                byte[] decoded = Base64.decode(sanitized.substring(offset, end), Base64.DEFAULT);
+            }
+            if (buffered > 0) {
+                byte[] decoded = Base64.decode(new String(buffer, 0, buffered), Base64.DEFAULT);
                 fos.write(decoded);
-                offset = end;
             }
             fos.flush();
         }

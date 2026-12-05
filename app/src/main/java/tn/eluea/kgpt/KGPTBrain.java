@@ -181,6 +181,9 @@ public class KGPTBrain implements InputEventListener, DialogDismissListener {
             // legacy-format config stays dead until the user manually edits
             // and saves an item.
             try {
+                if (mAIController != null) {
+                    mAIController.syncLatestConfigFromStore();
+                }
                 tn.eluea.kgpt.SPManager spManager = tn.eluea.kgpt.SPManager.getInstance();
                 String commandsRaw = spManager.getGenerativeAICommandsRaw();
                 if (lastCommandsRaw == null || !lastCommandsRaw.equals(commandsRaw)) {

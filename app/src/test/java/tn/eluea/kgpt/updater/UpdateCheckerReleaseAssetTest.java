@@ -17,34 +17,34 @@ public class UpdateCheckerReleaseAssetTest {
         UpdateChecker checker = new UpdateChecker(mockCtx);
 
         JSONObject splitAsset = new JSONObject()
-                .put("name", "KGPT-split-downloader-release-v4.2.3.apk")
-                .put("browser_download_url", "https://example.com/KGPT-split-downloader-release-v4.2.3.apk")
+                .put("name", "KGPT-split-downloader-release-v4.2.4.apk")
+                .put("browser_download_url", "https://example.com/KGPT-split-downloader-release-v4.2.4.apk")
                 .put("size", 7_250_000L);
         JSONObject mainAsset = new JSONObject()
-                .put("name", "KGPT-release-v4.2.3.apk")
-                .put("browser_download_url", "https://example.com/KGPT-release-v4.2.3.apk")
+                .put("name", "KGPT-release-v4.2.4.apk")
+                .put("browser_download_url", "https://example.com/KGPT-release-v4.2.4.apk")
                 .put("size", 5_870_000L);
 
         JSONObject release = new JSONObject()
-                .put("tag_name", "v4.2.3")
-                .put("body", "## v4.2.3\n\n**Checksum (SHA256):**\n`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`\n\n**Downloader Split APK SHA256:**\n`bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`")
+                .put("tag_name", "v4.2.4")
+                .put("body", "## v4.2.4\n\n**Checksum (SHA256):**\n`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`\n\n**Downloader Split APK SHA256:**\n`bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`")
                 .put("assets", new JSONArray().put(splitAsset).put(mainAsset));
 
         UpdateInfo info = checker.parseReleaseInfo(release);
         assertNotNull(info);
-        assertEquals("https://example.com/KGPT-release-v4.2.3.apk", info.getDownloadUrl());
+        assertEquals("https://example.com/KGPT-release-v4.2.4.apk", info.getDownloadUrl());
         assertEquals(5_870_000L, info.getFileSize());
         assertEquals("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", info.getChecksum());
-        assertEquals("4.2.3", info.getCleanVersionName());
-        assertTrue(info.getVersionCode() > 4022);
+        assertEquals("4.2.4", info.getCleanVersionName());
+        assertTrue(info.getVersionCode() > 4023);
     }
 
     @Test
     public void cleanVersionNameNeverProducesDoubleVPrefix() {
-        assertEquals("4.2.3", new UpdateInfo("v4.2.3", 4023, "", "", null, "", 0).getCleanVersionName());
-        assertEquals("4.2.3", new UpdateInfo("V4.2.3", 4023, "", "", null, "", 0).getCleanVersionName());
-        assertEquals("4.2.3", new UpdateInfo("vv4.2.3", 4023, "", "", null, "", 0).getCleanVersionName());
-        assertEquals("4.2.3", new UpdateInfo("4.2.3", 4023, "", "", null, "", 0).getCleanVersionName());
+        assertEquals("4.2.4", new UpdateInfo("v4.2.4", 4024, "", "", null, "", 0).getCleanVersionName());
+        assertEquals("4.2.4", new UpdateInfo("V4.2.4", 4024, "", "", null, "", 0).getCleanVersionName());
+        assertEquals("4.2.4", new UpdateInfo("vv4.2.4", 4024, "", "", null, "", 0).getCleanVersionName());
+        assertEquals("4.2.4", new UpdateInfo("4.2.4", 4024, "", "", null, "", 0).getCleanVersionName());
     }
 
     @Test

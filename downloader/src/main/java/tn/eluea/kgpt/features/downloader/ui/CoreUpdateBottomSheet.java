@@ -27,7 +27,11 @@ public class CoreUpdateBottomSheet {
 
     private final Context context;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "KGPT_CoreUpdate");
+        t.setDaemon(true);
+        return t;
+    });
     private FloatingBottomSheet dialog;
 
     private com.airbnb.lottie.LottieAnimationView lottieProgress;
@@ -55,7 +59,7 @@ public class CoreUpdateBottomSheet {
 
         btnAction.setOnClickListener(v -> dialog.dismiss());
 
-        dialog.setOnDismissListener(d -> executor.shutdown());
+        dialog.setOnDismissListener(d -> executor.shutdownNow());
         dialog.show();
 
         performUpdateCheck(iconContainer);
@@ -65,7 +69,7 @@ public class CoreUpdateBottomSheet {
         DownloaderEngine.getInstance().init(context);
         executor.execute(() -> {
             try {
-                YoutubeDL.UpdateStatus status = YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel._STABLE);
+                YoutubeDL.UpdateStatus status = DownloaderEngine.getInstance().safeUpdateYoutubeDL(context);
                 DownloaderPrefs.setCoreInstalled(context, true);
                 try {
                     java.util.List<tn.eluea.kgpt.text.parse.ParsePattern> patterns = tn.eluea.kgpt.SPManager.getInstance().getParsePatterns();
@@ -88,9 +92,19 @@ public class CoreUpdateBottomSheet {
                             new java.util.ArrayList<>(actionManager.getEnabledActions());
                     if (!actions.contains(tn.eluea.kgpt.features.textactions.domain.TextAction.DOWNLOAD)) {
                         actions.add(tn.eluea.kgpt.features.textactions.domain.TextAction.DOWNLOAD);
-                        android.content.SharedPreferences prefs = context.getSharedPreferences("keyboard_gpt", android.content.Context.MODE_PRIVATE);
-                        prefs.edit().putString("text_actions_list", tn.eluea.kgpt.features.textactions.data.TextActionManager.encodeEnabledActions(actions)).apply();
+                        String encoded = tn.eluea.kgpt.features.textactions.data.TextActionManager.encodeEnabledActions(actions);
+                        if (tn.eluea.kgpt.SPManager.isReady()) {
+                            tn.eluea.kgpt.SPManager.getInstance().getConfigClient().putString("text_actions_list", encoded);
+                        } else {
+                            tn.eluea.kgpt.provider.ConfigClient tmpClient = new tn.eluea.kgpt.provider.ConfigClient(context, false);
+                            try {
+                                tmpClient.putString("text_actions_list", encoded);
+                            } finally {
+                                tmpClient.destroy();
+                            }
+                        }
                     }
+                    actionManager.destroy();
                 } catch (Throwable ignored) {}
                 mainHandler.post(() -> {
                     if (lottieProgress != null) {

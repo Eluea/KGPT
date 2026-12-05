@@ -106,6 +106,12 @@ public class UpdateBottomSheet {
         dialog = new FloatingBottomSheet(context);
         dialog.setContentView(sheetView);
         dialog.setCancelable(true);
+        dialog.setOnDismissListener(d -> {
+            if (downloader != null) {
+                downloader.cancelDownload();
+            }
+            executor.shutdownNow();
+        });
 
         initViews(sheetView);
         populateData();
@@ -213,7 +219,7 @@ public class UpdateBottomSheet {
                 if (downloadedApk != null && downloader != null) {
                     boolean launched = downloader.installApk(context, downloadedApk);
                     if (launched) {
-                        UpdateWorker.clearCachedUpdate(context);
+                        // Do not purge cached update until replacement completes cleanly
                         mainHandler.postDelayed(() -> {
                             if (dialog != null) {
                                 dialog.dismiss();
@@ -487,6 +493,8 @@ public class UpdateBottomSheet {
                 }
             } catch (Exception e) {
                 Log.e(TAG, "Error checking for updates", e);
+            } finally {
+                executor.shutdown();
             }
         });
     }

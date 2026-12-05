@@ -210,10 +210,12 @@ public class UiInteractor {
                                                 for (LanguageModelField field : LanguageModelField.values()) {
                                                     if (languageModelBundle.containsKey(field.name)) {
                                                         String fieldValue = languageModelBundle.getString(field.name);
-                                                        mConfigChangeListeners
-                                                                .forEach(l -> l.onLanguageModelFieldChange(
-                                                                        configuredlanguageModel,
-                                                                        field, fieldValue));
+                                                        if (fieldValue != null) {
+                                                            mConfigChangeListeners
+                                                                    .forEach(l -> l.onLanguageModelFieldChange(
+                                                                            configuredlanguageModel,
+                                                                            field, fieldValue));
+                                                        }
                                                     }
                                                 }
                                             } catch (IllegalArgumentException e) {

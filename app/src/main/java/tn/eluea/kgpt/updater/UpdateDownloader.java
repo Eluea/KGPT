@@ -43,7 +43,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import tn.eluea.kgpt.BuildConfig;
 import tn.eluea.kgpt.R;
@@ -62,19 +64,34 @@ public class UpdateDownloader {
     private final WeakReference<Context> launchContextRef;
     private final DownloadManager downloadManager;
     private final Handler mainHandler;
-    private final ExecutorService verifyExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService verifyExecutor;
 
-    private long currentDownloadId = -1;
+    private volatile long currentDownloadId = -1;
     private String currentTargetFileName;
     private DownloadProgressListener progressListener;
     private BroadcastReceiver downloadReceiver;
     private volatile boolean isMonitoring = false;
+    private volatile Thread progressThread;
 
     public UpdateDownloader(Context context) {
         this.launchContextRef = new WeakReference<>(context);
         this.context = context.getApplicationContext();
         this.downloadManager = (DownloadManager) this.context.getSystemService(Context.DOWNLOAD_SERVICE);
         this.mainHandler = new Handler(Looper.getMainLooper());
+        ThreadPoolExecutor verifyPool = new ThreadPoolExecutor(
+                1,
+                1,
+                30L,
+                TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(),
+                r -> {
+                    Thread t = new Thread(r, "KGPT_UpdateVerify");
+                    t.setDaemon(true);
+                    return t;
+                }
+        );
+        verifyPool.allowCoreThreadTimeOut(true);
+        this.verifyExecutor = verifyPool;
     }
 
     /**
@@ -374,10 +391,14 @@ public class UpdateDownloader {
      * Start monitoring download progress
      */
     private void startProgressMonitoring() {
+        stopProgressMonitoring();
+        if (downloadManager == null) {
+            return;
+        }
         isMonitoring = true;
 
-        new Thread(() -> {
-            while (isMonitoring && currentDownloadId != -1) {
+        Thread monitor = new Thread(() -> {
+            while (isMonitoring && currentDownloadId != -1 && !Thread.currentThread().isInterrupted()) {
                 DownloadManager.Query query = new DownloadManager.Query();
                 query.setFilterById(currentDownloadId);
 
@@ -390,15 +411,16 @@ public class UpdateDownloader {
                         int statusIndex = cursor.getColumnIndex(
                                 DownloadManager.COLUMN_STATUS);
 
-                        long bytesDownloaded = cursor.getLong(bytesDownloadedIndex);
-                        long bytesTotal = cursor.getLong(bytesTotalIndex);
-                        int status = cursor.getInt(statusIndex);
+                        long bytesDownloaded = bytesDownloadedIndex >= 0 ? cursor.getLong(bytesDownloadedIndex) : 0;
+                        long bytesTotal = bytesTotalIndex >= 0 ? cursor.getLong(bytesTotalIndex) : 0;
+                        int status = statusIndex >= 0 ? cursor.getInt(statusIndex) : DownloadManager.STATUS_PENDING;
 
                         if (status == DownloadManager.STATUS_RUNNING && bytesTotal > 0) {
                             int progress = (int) ((bytesDownloaded * 100) / bytesTotal);
 
-                            if (progressListener != null) {
-                                mainHandler.post(() -> progressListener.onProgressUpdate(
+                            DownloadProgressListener listener = progressListener;
+                            if (listener != null) {
+                                mainHandler.post(() -> listener.onProgressUpdate(
                                         progress, bytesDownloaded, bytesTotal));
                             }
                         }
@@ -410,10 +432,14 @@ public class UpdateDownloader {
                 try {
                     Thread.sleep(500); // Update every 500ms
                 } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
                     break;
                 }
             }
-        }).start();
+        }, "KGPT_UpdateProgress");
+        monitor.setDaemon(true);
+        progressThread = monitor;
+        monitor.start();
     }
 
     /**
@@ -421,6 +447,19 @@ public class UpdateDownloader {
      */
     private void stopProgressMonitoring() {
         isMonitoring = false;
+        Thread monitor = progressThread;
+        progressThread = null;
+        if (monitor != null) {
+            monitor.interrupt();
+        }
+    }
+
+    private void postToast(int resId, int duration) {
+        mainHandler.post(() -> Toast.makeText(context, resId, duration).show());
+    }
+
+    private void postToast(String message, int duration) {
+        mainHandler.post(() -> Toast.makeText(context, message, duration).show());
     }
 
     /**
@@ -437,7 +476,7 @@ public class UpdateDownloader {
         try {
             if (apkFile == null || !apkFile.exists() || apkFile.length() == 0) {
                 Log.e(TAG, "APK file does not exist or is empty!");
-                Toast.makeText(context, R.string.check_failed, Toast.LENGTH_SHORT).show();
+                postToast(R.string.check_failed, Toast.LENGTH_SHORT);
                 return false;
             }
 
@@ -445,7 +484,12 @@ public class UpdateDownloader {
             if (launcher == null) {
                 launcher = context;
             }
-            boolean isActivityContext = launcher instanceof Activity;
+            boolean isActivityContext = launcher instanceof Activity
+                    && !((Activity) launcher).isFinishing()
+                    && !((Activity) launcher).isDestroyed();
+            if (launcher instanceof Activity && !isActivityContext) {
+                launcher = context;
+            }
 
             Log.i(TAG, "Installing APK: " + apkFile.getAbsolutePath() + ", size: " + apkFile.length());
 
@@ -456,7 +500,7 @@ public class UpdateDownloader {
                 if (!isActivityContext) {
                     permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 }
-                Toast.makeText(context, R.string.msg_grant_install_permission, Toast.LENGTH_LONG).show();
+                postToast(R.string.msg_grant_install_permission, Toast.LENGTH_LONG);
                 launcher.startActivity(permIntent);
                 return false;
             }
@@ -464,6 +508,7 @@ public class UpdateDownloader {
             Uri apkUri = resolveFileProviderUri(apkFile);
             if (apkUri == null) {
                 Log.e(TAG, "Failed to expose APK via FileProvider");
+                postToast(R.string.check_failed, Toast.LENGTH_SHORT);
                 return false;
             }
 
@@ -494,8 +539,7 @@ public class UpdateDownloader {
             }
         } catch (Exception e) {
             Log.e(TAG, "Failed to launch installation", e);
-            Toast.makeText(context, e.getMessage() != null ? e.getMessage() : "Install failed",
-                    Toast.LENGTH_LONG).show();
+            postToast(e.getMessage() != null ? e.getMessage() : "Install failed", Toast.LENGTH_LONG);
             return false;
         }
     }

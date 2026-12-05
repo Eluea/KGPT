@@ -29,7 +29,12 @@ public class LSPosedHelper {
     private static final String TAG = "LSPosedHelper";
     private static volatile XposedService sService = null;
     private static volatile boolean isBound = false;
+    private static final java.util.concurrent.atomic.AtomicLong sServiceGeneration = new java.util.concurrent.atomic.AtomicLong(0L);
     private static final Handler sHandler = new Handler(Looper.getMainLooper());
+
+    public static long getServiceGeneration() {
+        return sServiceGeneration.get();
+    }
 
     // The framework may deliver the service binder before/after our listener
     // registration or while the daemon is still settling after boot/update,
@@ -107,6 +112,7 @@ public class LSPosedHelper {
                 public void onServiceBind(XposedService service) {
                     sService = service;
                     isBound = (service != null);
+                    sServiceGeneration.incrementAndGet();
                     Log.d(TAG, "LSPosed XposedService bound successfully");
                     try {
                         if (service != null) {
@@ -122,6 +128,7 @@ public class LSPosedHelper {
                 public void onServiceDied(XposedService service) {
                     sService = null;
                     isBound = false;
+                    sServiceGeneration.incrementAndGet();
                     Log.d(TAG, "LSPosed XposedService died");
                     notifyDeath();
                 }
@@ -147,15 +154,43 @@ public class LSPosedHelper {
     }
 
     public static boolean isLSPosedActive() {
-        if (!isBound || sService == null) {
+        XposedService svc = sService;
+        if (!isBound || svc == null) {
             return false;
         }
         try {
-            return sService.getApiVersion() > 0;
-        } catch (Throwable ignored) {
-            // Binder was delivered by LSPosed daemon even if minor AIDL revision differs
+            return svc.getApiVersion() > 0;
+        } catch (Throwable t) {
+            if (isDeadBinderException(t)) {
+                handleDeadBinder(t);
+                return false;
+            }
+            // Binder is still alive even if minor AIDL method signature differs
             return true;
         }
+    }
+
+    private static boolean isDeadBinderException(Throwable t) {
+        Throwable cur = t;
+        int depth = 0;
+        while (cur != null && depth < 6) {
+            if (cur instanceof android.os.DeadObjectException
+                    || cur instanceof android.os.RemoteException
+                    || cur instanceof SecurityException) {
+                return true;
+            }
+            cur = cur.getCause();
+            depth++;
+        }
+        return false;
+    }
+
+    private static void handleDeadBinder(Throwable cause) {
+        Log.w(TAG, "LSPosed XposedService binder dead: " + (cause != null ? cause.getMessage() : ""));
+        sService = null;
+        isBound = false;
+        sServiceGeneration.incrementAndGet();
+        notifyDeath();
     }
 
     /**

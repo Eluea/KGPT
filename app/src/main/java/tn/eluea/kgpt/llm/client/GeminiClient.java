@@ -201,27 +201,53 @@ public class GeminiClient extends LanguageModelClient {
     }
 
     private String tryVertexExpressFallback(String model, String apiKey, String payloadStr) {
+        HttpURLConnection vCon = null;
         try {
             String vertexUrl = String.format("%s/models/%s:generateContent", VERTEX_EXPRESS_BASE, model);
-            HttpURLConnection vCon = (HttpURLConnection) URI.create(vertexUrl).toURL().openConnection();
+            vCon = (HttpURLConnection) URI.create(vertexUrl).toURL().openConnection();
             vCon.setConnectTimeout(15_000);
             vCon.setReadTimeout(45_000);
             vCon.setRequestMethod("POST");
             vCon.setRequestProperty("Content-Type", "application/json");
             vCon.setRequestProperty("x-goog-api-key", apiKey);
-            vCon.setDoOutput(true);
-            byte[] bytes = payloadStr.getBytes(StandardCharsets.UTF_8);
-            try (OutputStream os = vCon.getOutputStream()) {
-                os.write(bytes, 0, bytes.length);
-            }
-            int code = vCon.getResponseCode();
-            if (code >= 200 && code < 300) {
-                try (BufferedReader br = new BufferedReader(new InputStreamReader(vCon.getInputStream(), StandardCharsets.UTF_8))) {
-                    String json = br.lines().collect(Collectors.joining("\n"));
-                    return extractTextFromGeminiJson(json);
+
+            final int[] statusHolder = new int[]{-1};
+            final Throwable[] errHolder = new Throwable[1];
+            final java.util.concurrent.CountDownLatch statusLatch = new java.util.concurrent.CountDownLatch(1);
+            InputStream stream = sendRequest(vCon, payloadStr, new tn.eluea.kgpt.llm.service.InternetRequestListener() {
+                @Override
+                public void onRequestStatusCode(int code) {
+                    statusHolder[0] = code;
+                    statusLatch.countDown();
+                }
+
+                @Override
+                public void onRequestComplete() {
+                    statusLatch.countDown();
+                }
+
+                @Override
+                public void onRequestError(Throwable t) {
+                    errHolder[0] = t;
+                    statusLatch.countDown();
+                }
+            });
+            try (InputStream is = stream) {
+                statusLatch.await(45L, java.util.concurrent.TimeUnit.SECONDS);
+                if (errHolder[0] == null && statusHolder[0] >= 200 && statusHolder[0] < 300 && is != null) {
+                    try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                        String json = br.lines().collect(Collectors.joining("\n"));
+                        return extractTextFromGeminiJson(json);
+                    }
                 }
             }
         } catch (Throwable ignored) {
+            if (vCon != null) {
+                try {
+                    vCon.disconnect();
+                } catch (Throwable ignored2) {
+                }
+            }
         }
         return null;
     }

@@ -132,6 +132,45 @@ public class ModelsFragment extends Fragment implements ModelsAdapter.OnModelSel
         loadCurrentSettings();
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (adapter != null && !isHidden()) {
+            adapter.onHostResume();
+        }
+    }
+
+    @Override
+    public void onPause() {
+        if (adapter != null) {
+            adapter.onHostPause();
+        }
+        super.onPause();
+    }
+
+    @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (adapter != null) {
+            if (hidden) {
+                adapter.onHostPause();
+            } else if (isResumed()) {
+                adapter.onHostResume();
+            }
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (adapter != null) {
+            adapter.onHostPause();
+        }
+        if (rvModels != null) {
+            rvModels.setAdapter(null);
+        }
+        super.onDestroyView();
+    }
+
     private void initViews(View view) {
         rvModels = view.findViewById(R.id.rv_models);
         chipGroupSubmodels = view.findViewById(R.id.chip_group_submodels);
@@ -1046,6 +1085,6 @@ public class ModelsFragment extends Fragment implements ModelsAdapter.OnModelSel
         }
 
         broadcastIntent.putExtra("tn.eluea.kgpt.config.model", sp.getConfigBundle());
-        requireContext().sendBroadcast(broadcastIntent);
+        tn.eluea.kgpt.ui.UiInteractor.sendDialogResultBroadcast(requireContext(), broadcastIntent);
     }
 }

@@ -57,6 +57,7 @@ public class UpdateStatusBottomSheet {
 
     private FloatingBottomSheet dialog;
     private ViewGroup rootContainer;
+    private Runnable onRetryListener;
 
     public UpdateStatusBottomSheet(Context context, Status status, UpdateInfo updateInfo, String errorMessage) {
         this.context = context;
@@ -64,6 +65,11 @@ public class UpdateStatusBottomSheet {
         this.updateInfo = updateInfo;
         this.errorMessage = errorMessage;
         this.mainHandler = new Handler(Looper.getMainLooper());
+    }
+
+    public UpdateStatusBottomSheet setOnRetryListener(Runnable onRetryListener) {
+        this.onRetryListener = onRetryListener;
+        return this;
     }
 
     public static UpdateStatusBottomSheet forUpdateAvailable(Context context, UpdateInfo info) {
@@ -76,6 +82,11 @@ public class UpdateStatusBottomSheet {
 
     public static UpdateStatusBottomSheet forError(Context context, String errorMessage) {
         return new UpdateStatusBottomSheet(context, Status.ERROR, null, errorMessage);
+    }
+
+    public static UpdateStatusBottomSheet forError(Context context, String errorMessage, Runnable onRetryListener) {
+        return new UpdateStatusBottomSheet(context, Status.ERROR, null, errorMessage)
+                .setOnRetryListener(onRetryListener);
     }
 
     public static UpdateStatusBottomSheet forNoInternet(Context context) {
@@ -182,7 +193,9 @@ public class UpdateStatusBottomSheet {
                 btnPrimary.setIconResource(R.drawable.ic_refresh_filled);
                 btnPrimary.setOnClickListener(v -> {
                     dialog.dismiss();
-                    // The caller should handle retry
+                    if (onRetryListener != null) {
+                        mainHandler.postDelayed(onRetryListener, 180);
+                    }
                 });
 
                 btnSecondary.setVisibility(View.VISIBLE);

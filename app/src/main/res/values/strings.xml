@@ -9,8 +9,10 @@
     <string name="app_name">KGPT</string>
     <string name="module_active">Module Active</string>
     <string name="module_inactive">Module Not Active</string>
+    <string name="module_scope_missing">Keyboard Not in Scope</string>
     <string name="module_active_desc">KGPT is working</string>
     <string name="module_inactive_desc">Enable in LSPosed Manager</string>
+    <string name="module_scope_missing_desc">Module is enabled — add your keyboard app in LSPosed scope</string>
     <string name="quick_actions">Quick Actions</string>
     <string name="ai_invocation">AI Invocation</string>
     <string name="how_to_use">How to Use</string>
@@ -459,6 +461,10 @@
     <string name="changelog_4_2_3_item1">Fixed overlapping states and animation glitches in Downloader bottom sheets</string>
     <string name="changelog_4_2_3_item2">Unified smooth bounds transitions across all Downloader overlays</string>
     <string name="changelog_4_2_3_item3">Overall stability and visual polish improvements</string>
+    <string name="changelog_4_2_4_item1">Fixed API key persistence across edits, accurate LSPosed module status, and SemVer update checks</string>
+    <string name="changelog_4_2_4_item2">Fixed Downloader mirror, IPC security tokens, root log export, and Spanish string encoding</string>
+    <string name="changelog_4_2_4_item3">Improved GPU ambient glare caching, lifecycle-aware overlays, and dark mode contrast</string>
+    <string name="changelog_4_2_4_item4">Hardened network cleanup, Vision streaming/gallery deletion, and regression test coverage</string>
     <string name="msg_ai_no_response_error">No response received. The AI returned empty content.\nHint: You might be using an unregistered trigger/command.</string>
     <string name="hint_search_language">Search languages...</string>
     <string name="msg_theme_updated">Theme updated</string>
@@ -886,6 +892,7 @@
     <string name="vision_action_share">Share</string>
     <string name="vision_action_delete">Delete</string>
     <string name="vision_action_clear_all">Clear All</string>
+    <string name="vision_clear_all_confirm">Delete all saved AI-generated images from the gallery?</string>
     <string name="vision_toast_pinned">Copied image to clipboard ✓</string>
     <string name="vision_toast_capturing">Capturing screen silently…</string>
     <string name="vision_toast_generating_img">Generating AI image…</string>
@@ -893,4 +900,12 @@
     <string name="vision_err_root_denied">Silent capture failed: please grant Root access to KGPT</string>
     <string name="vision_quick_quality_label">Quick Quality:</string>
     <string name="settings_dialog_vision_quick">Gboard Vision Gallery &amp; Quality</string>
+    <string name="time_never">Never</string>
+    <string name="time_just_now">Just now</string>
+    <string name="time_days_ago_fmt">%1$d days ago</string>
+    <string name="time_day_ago_fmt">%1$d day ago</string>
+    <string name="time_hours_ago_fmt">%1$d hours ago</string>
+    <string name="time_hour_ago_fmt">%1$d hour ago</string>
+    <string name="time_minutes_ago_fmt">%1$d minutes ago</string>
+    <string name="time_minute_ago_fmt">%1$d minute ago</string>
 </resources>

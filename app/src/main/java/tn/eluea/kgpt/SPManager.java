@@ -207,7 +207,10 @@ public class SPManager implements ConfigInfoProvider {
         for (LanguageModel model : LanguageModel.values()) {
             Bundle configBundle = new Bundle();
             for (LanguageModelField field : LanguageModelField.values()) {
-                configBundle.putString(field.name, getLanguageModelField(model, field));
+                String value = getLanguageModelField(model, field);
+                if (value != null) {
+                    configBundle.putString(field.name, value);
+                }
             }
             bundle.putBundle(model.name(), configBundle);
         }

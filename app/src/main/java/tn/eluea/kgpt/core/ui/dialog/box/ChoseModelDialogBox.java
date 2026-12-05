@@ -228,7 +228,7 @@ public class ChoseModelDialogBox extends DialogBox {
             Intent result = new Intent(tn.eluea.kgpt.ui.UiInteractor.ACTION_DIALOG_RESULT);
             result.putExtra(EXTRA_SELECTED_PROVIDER_TYPE, CustomProviderManager.TYPE_CUSTOM);
             result.putExtra(EXTRA_SELECTED_CUSTOM_PROVIDER_ID, providerId);
-            getContext().sendBroadcast(result);
+            tn.eluea.kgpt.ui.UiInteractor.sendDialogResultBroadcast(getContext(), result);
         } catch (Throwable ignored) {}
     }
 }

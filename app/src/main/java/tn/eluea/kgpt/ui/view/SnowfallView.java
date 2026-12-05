@@ -92,6 +92,7 @@ public class SnowfallView extends View implements SensorEventListener {
     private float dissipateAlphaMultiplier = 1f;
     private float vignetteAlphaMultiplier = 1f;
     private boolean pendingGradualTopStart = false;
+    private boolean hostPaused = false;
 
     // Periodic winter wind gusts state
     private float gustCooldownSec = 4.5f;
@@ -387,8 +388,16 @@ public class SnowfallView extends View implements SensorEventListener {
         syncRunningState();
     }
 
+    public void setHostPaused(boolean paused) {
+        if (this.hostPaused != paused) {
+            this.hostPaused = paused;
+            syncRunningState();
+        }
+    }
+
     private void syncRunningState() {
         boolean shouldRun = isAttachedToWindow()
+                && !hostPaused
                 && getVisibility() == VISIBLE
                 && getWindowVisibility() == VISIBLE
                 && width > 0

@@ -142,6 +142,7 @@ public class CommandEditDialogBox extends DialogBox {
             getConfig().commands.add(commandPos, new SimpleGenerativeAICommand(prefix, message));
 
             // Save immediately to ContentProvider and notify listeners
+            getConfig().markCommandsDirty();
             getConfig().saveToProvider();
 
             // Send broadcast to notify CommandManager of the change
@@ -171,6 +172,7 @@ public class CommandEditDialogBox extends DialogBox {
                         android.content.DialogInterface.BUTTON_POSITIVE,
                         () -> {
                             getConfig().commands.remove(commandIndex);
+                            getConfig().markCommandsDirty();
                             getConfig().saveToProvider();
 
                             android.content.Intent broadcastIntent = new android.content.Intent(

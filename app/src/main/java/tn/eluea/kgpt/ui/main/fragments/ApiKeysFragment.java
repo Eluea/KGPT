@@ -244,8 +244,7 @@ public class ApiKeysFragment extends Fragment implements AdditionalApiKeysAdapte
         }
         Toast.makeText(requireContext(), R.string.msg_testing_key, Toast.LENGTH_SHORT).show();
 
-        final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-        new Thread(() -> {
+        tn.eluea.kgpt.util.AppExecutors.io().execute(() -> {
             java.net.HttpURLConnection conn = null;
             boolean valid = false;
             String errorDetail = null;
@@ -289,7 +288,7 @@ public class ApiKeysFragment extends Fragment implements AdditionalApiKeysAdapte
 
             final boolean finalValid = valid;
             final String finalError = errorDetail;
-            mainHandler.post(() -> {
+            tn.eluea.kgpt.util.AppExecutors.postMain(() -> {
                 if (!isAdded() || getContext() == null) return;
                 if (btnTestGemini != null) {
                     btnTestGemini.setEnabled(true);
@@ -305,7 +304,7 @@ public class ApiKeysFragment extends Fragment implements AdditionalApiKeysAdapte
                             Toast.LENGTH_LONG).show();
                 }
             });
-        }).start();
+        });
     }
 
     private void openGetKeyUrl(LanguageModel model) {
@@ -368,7 +367,7 @@ public class ApiKeysFragment extends Fragment implements AdditionalApiKeysAdapte
         // Add all model configurations
         broadcastIntent.putExtra("tn.eluea.kgpt.config.model", sp.getConfigBundle());
 
-        requireContext().sendBroadcast(broadcastIntent);
+        tn.eluea.kgpt.ui.UiInteractor.sendDialogResultBroadcast(requireContext(), broadcastIntent);
     }
 
     private void setupAdditionalKeys() {

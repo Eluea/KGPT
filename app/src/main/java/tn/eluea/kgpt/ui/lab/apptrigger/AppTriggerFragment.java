@@ -134,12 +134,13 @@ public class AppTriggerFragment extends Fragment implements AppTriggerAdapter.On
 
         rvApps.setLayoutManager(new LinearLayoutManager(requireContext()));
 
-        // Load apps in background
-        new Thread(() -> {
+        // Load apps in background via shared bounded pool
+        tn.eluea.kgpt.util.AppExecutors.io().execute(() -> {
             List<InstalledApp> apps = manager.getInstalledApps();
-            if (getActivity() == null)
+            android.app.Activity activity = getActivity();
+            if (activity == null)
                 return;
-            getActivity().runOnUiThread(() -> {
+            activity.runOnUiThread(() -> {
                 if (!isAdded() || !dialog.isShowing()) return;
 
                 InstalledAppsAdapter appsAdapter = new InstalledAppsAdapter(apps, manager, app -> {
@@ -193,7 +194,7 @@ public class AppTriggerFragment extends Fragment implements AppTriggerAdapter.On
                     updateFilterChips(chipAll, chipUser, chipSystem, tvChipAll, tvChipUser, tvChipSystem, 2);
                 });
             });
-        }).start();
+        });
 
         dialog.show();
     }

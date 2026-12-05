@@ -22,10 +22,11 @@ package tn.eluea.kgpt.features.textactions.data;
 
 import android.content.Context;
 
+import tn.eluea.kgpt.SPManager;
 import tn.eluea.kgpt.features.textactions.domain.TextAction;
 import tn.eluea.kgpt.features.textactions.domain.CustomTextAction;
 import tn.eluea.kgpt.features.textactions.TextActionPrompts;
-import android.content.SharedPreferences;
+import tn.eluea.kgpt.provider.ConfigClient;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -48,26 +49,39 @@ public class TextActionManager {
     private static final String PREF_TEXT_ACTIONS_SHOW_LABELS = "text_actions_show_labels";
 
     private final Context context;
-    private final SharedPreferences prefs;
+    private final ConfigClient configClient;
+    private final boolean ownsClient;
     private boolean featureEnabled;
     private boolean showLabels;
     private Set<TextAction> enabledActions;
 
     public TextActionManager(Context context) {
         this.context = context;
-        this.prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        if (SPManager.isReady()) {
+            this.configClient = SPManager.getInstance().getConfigClient();
+            this.ownsClient = false;
+        } else {
+            this.configClient = new ConfigClient(context, false);
+            this.ownsClient = true;
+        }
         this.enabledActions = new HashSet<>();
         reloadConfig();
+    }
+
+    public void destroy() {
+        if (ownsClient) {
+            configClient.destroy();
+        }
     }
 
     /**
      * Reload configuration from preferences.
      */
     public void reloadConfig() {
-        featureEnabled = prefs.getBoolean(PREF_TEXT_ACTIONS_ENABLED, false);
-        showLabels = prefs.getBoolean(PREF_TEXT_ACTIONS_SHOW_LABELS, true);
+        featureEnabled = configClient.getBoolean(PREF_TEXT_ACTIONS_ENABLED, false);
+        showLabels = configClient.getBoolean(PREF_TEXT_ACTIONS_SHOW_LABELS, true);
 
-        String actionsJson = prefs.getString(PREF_TEXT_ACTIONS_LIST, null);
+        String actionsJson = configClient.getString(PREF_TEXT_ACTIONS_LIST, null);
         enabledActions = decodeEnabledActions(actionsJson);
     }
 
@@ -156,7 +170,7 @@ public class TextActionManager {
 
         if (!actions.isEmpty() && !actions.contains(TextAction.DOWNLOAD)
                 && tn.eluea.kgpt.core.downloader.DownloaderBridge.isSplitInstalled(context)) {
-            boolean explicitlyDisabled = prefs.getBoolean("text_action_disabled_DOWNLOAD", false);
+            boolean explicitlyDisabled = configClient.getBoolean("text_action_disabled_DOWNLOAD", false);
             if (!explicitlyDisabled) {
                 actions.add(TextAction.DOWNLOAD);
             }
@@ -188,7 +202,7 @@ public class TextActionManager {
      */
     public String getActionPrompt(TextAction action) {
         String key = "text_action_prompt_" + action.name();
-        String customPrompt = prefs.getString(key, null);
+        String customPrompt = configClient.getString(key, null);
         if (customPrompt != null && !customPrompt.isEmpty()) {
             return customPrompt;
         }
@@ -200,7 +214,7 @@ public class TextActionManager {
      */
     public void setActionPrompt(TextAction action, String prompt) {
         String key = "text_action_prompt_" + action.name();
-        prefs.edit().putString(key, prompt).apply();
+        configClient.putString(key, prompt);
     }
 
     private static final String PREF_CUSTOM_TEXT_ACTIONS = "custom_text_actions";
@@ -209,7 +223,7 @@ public class TextActionManager {
      * Get list of custom actions.
      */
     public List<CustomTextAction> getCustomActions() {
-        String json = prefs.getString(PREF_CUSTOM_TEXT_ACTIONS, "[]");
+        String json = configClient.getString(PREF_CUSTOM_TEXT_ACTIONS, "[]");
         List<CustomTextAction> actions = new ArrayList<>();
         try {
             JSONArray array = new JSONArray(json);
@@ -241,7 +255,7 @@ public class TextActionManager {
                 obj.put("enabled", action.enabled);
                 array.put(obj);
             }
-            prefs.edit().putString(PREF_CUSTOM_TEXT_ACTIONS, array.toString()).apply();
+            configClient.putString(PREF_CUSTOM_TEXT_ACTIONS, array.toString());
         } catch (JSONException e) {
             tn.eluea.kgpt.util.Logger.log(e);
         }
@@ -275,6 +289,6 @@ public class TextActionManager {
      */
     public void resetActionPrompt(TextAction action) {
         String key = "text_action_prompt_" + action.name();
-        prefs.edit().remove(key).apply();
+        configClient.putString(key, null);
     }
 }

@@ -184,6 +184,7 @@ public class PatternEditDialogBox extends DialogBox {
             getConfig().patterns.add(patternIndex, newPattern);
 
             // Save immediately to ContentProvider and notify listeners
+            getConfig().markPatternsDirty();
             getConfig().saveToProvider();
 
             // Send broadcast to notify TextParser of the change

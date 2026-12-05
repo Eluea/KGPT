@@ -105,6 +105,13 @@ public class InternetRequestPublisher implements
             @Override
             public void cancel() {
                 mCancelled = true;
+                InputStream streamToClose = mInputStream;
+                if (streamToClose != null) {
+                    try {
+                        streamToClose.close();
+                    } catch (IOException ignored) {
+                    }
+                }
                 synchronized (mLock) {
                     mLock.notifyAll();
                 }

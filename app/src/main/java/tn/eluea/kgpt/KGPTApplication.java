@@ -59,7 +59,7 @@ public class KGPTApplication extends Application {
         // Initialize LSPosed Modern Service helper & mirror authoritative local prefs to RemotePreferences on bind
         tn.eluea.kgpt.util.LSPosedHelper.init(this);
         tn.eluea.kgpt.util.LSPosedHelper.addServiceBindListener(() -> {
-            java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+            tn.eluea.kgpt.util.AppExecutors.io().execute(() -> {
                 try {
                     if (SPManager.isReady()) {
                         SPManager.getInstance().getClient().syncProviderToRemote();
@@ -252,7 +252,7 @@ public class KGPTApplication extends Application {
         initializeUpdateChecker();
 
         // Pre-initialize DownloaderEngine in background thread only if Downloader Split is installed
-        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+        tn.eluea.kgpt.util.AppExecutors.io().execute(() -> {
             try {
                 tn.eluea.kgpt.core.downloader.DownloaderBridge.initIfInstalled(this);
             } catch (Throwable t) {

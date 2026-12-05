@@ -54,6 +54,8 @@ public class InputStreamPublisher implements Publisher<String> {
                         if (!cancelled) {
                             subscriber.onError(e);
                         }
+                    } finally {
+                        executor.shutdown();
                     }
                 });
             }

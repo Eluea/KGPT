@@ -822,14 +822,18 @@ public final class SplitDownloaderManager {
             TextActionManager tam = new TextActionManager(context);
             Set<TextAction> actions = new HashSet<>(tam.getEnabledActions());
             actions.add(TextAction.DOWNLOAD);
-            context.getSharedPreferences("keyboard_gpt", Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean("text_action_disabled_DOWNLOAD", false)
-                    .putString("text_actions_list", TextActionManager.encodeEnabledActions(actions))
-                    .apply();
-            if (SPManager.isReady()) {
-                SPManager.getInstance().getConfigClient()
-                        .putString("text_actions_list", TextActionManager.encodeEnabledActions(actions));
+            String encoded = TextActionManager.encodeEnabledActions(actions);
+            tam.destroy();
+            tn.eluea.kgpt.provider.ConfigClient client = SPManager.isReady()
+                    ? SPManager.getInstance().getConfigClient()
+                    : new tn.eluea.kgpt.provider.ConfigClient(context, false);
+            try {
+                client.putBoolean("text_action_disabled_DOWNLOAD", false);
+                client.putString("text_actions_list", encoded);
+            } finally {
+                if (!SPManager.isReady()) {
+                    client.destroy();
+                }
             }
         } catch (Throwable t) {
             Log.w(TAG, "Failed to re-enable downloader triggers: " + t.getMessage());
@@ -856,14 +860,18 @@ public final class SplitDownloaderManager {
             TextActionManager tam = new TextActionManager(context);
             Set<TextAction> actions = new HashSet<>(tam.getEnabledActions());
             actions.remove(TextAction.DOWNLOAD);
-            context.getSharedPreferences("keyboard_gpt", Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean("text_action_disabled_DOWNLOAD", true)
-                    .putString("text_actions_list", TextActionManager.encodeEnabledActions(actions))
-                    .apply();
-            if (SPManager.isReady()) {
-                SPManager.getInstance().getConfigClient()
-                        .putString("text_actions_list", TextActionManager.encodeEnabledActions(actions));
+            String encoded = TextActionManager.encodeEnabledActions(actions);
+            tam.destroy();
+            tn.eluea.kgpt.provider.ConfigClient client = SPManager.isReady()
+                    ? SPManager.getInstance().getConfigClient()
+                    : new tn.eluea.kgpt.provider.ConfigClient(context, false);
+            try {
+                client.putBoolean("text_action_disabled_DOWNLOAD", true);
+                client.putString("text_actions_list", encoded);
+            } finally {
+                if (!SPManager.isReady()) {
+                    client.destroy();
+                }
             }
         } catch (Throwable t) {
             Log.w(TAG, "Failed to disable downloader triggers: " + t.getMessage());

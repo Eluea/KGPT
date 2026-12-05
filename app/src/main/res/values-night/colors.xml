@@ -14,7 +14,7 @@
     
     <!-- Primary - Enforcing Google Blue for Dark Mode -->
     <color name="primary">#A8C7FA</color>
-    <color name="primary_light">#A8C7FA</color>
+    <color name="primary_light">@color/primary_container_dark</color>
 
     <!-- Semantic Glow Badge Tokens for Dark Mode -->
     <color name="error_glow_outer">#33FF5252</color>

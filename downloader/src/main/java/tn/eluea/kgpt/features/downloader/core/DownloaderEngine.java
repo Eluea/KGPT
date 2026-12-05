@@ -43,7 +43,13 @@ public class DownloaderEngine {
 
     private boolean initialized = false;
     // Bounded: batch downloads can no longer spawn unbounded concurrent yt-dlp processes
-    private final ExecutorService executor = Executors.newFixedThreadPool(2);
+    private final ExecutorService executor = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "KGPT_DlEngine");
+        t.setDaemon(true);
+        return t;
+    });
+    private static final Object YTDLP_UPDATE_LOCK = new Object();
+    private volatile Exception lastAttemptError = null;
 
     /**
      * Currently-running downloads (processId → start timestamp). Used to make
@@ -351,7 +357,32 @@ public class DownloaderEngine {
         initialized = false;
     }
 
+    public YoutubeDL.UpdateStatus safeUpdateYoutubeDL(Context context) throws Exception {
+        if (context == null) return YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE;
+        Context appCtx = context.getApplicationContext();
+        synchronized (YTDLP_UPDATE_LOCK) {
+            return YoutubeDL.getInstance().updateYoutubeDL(appCtx, YoutubeDL.UpdateChannel._STABLE);
+        }
+    }
+
+    public void updateYoutubeDLAsync(Context context) {
+        if (context == null) return;
+        final Context appCtx = context.getApplicationContext();
+        executor.execute(() -> {
+            try {
+                safeUpdateYoutubeDL(appCtx);
+            } catch (Throwable t) {
+                Log.w(TAG, "Async yt-dlp update warning: " + t.getMessage());
+            }
+        });
+    }
+
     public synchronized void shutdownAndPurge(Context context) {
+        for (String procId : new java.util.ArrayList<>(ACTIVE_DOWNLOAD_STARTS.keySet())) {
+            try {
+                YoutubeDL.getInstance().destroyProcessById(procId);
+            } catch (Throwable ignored) {}
+        }
         ACTIVE_DOWNLOAD_STARTS.clear();
         resetInstallationState(context);
         clearCache(context);
@@ -407,24 +438,25 @@ public class DownloaderEngine {
         init(context);
         clearCache(context);
         executor.execute(() -> {
-            Exception lastError = null;
+            java.util.concurrent.atomic.AtomicReference<Exception> callError =
+                    new java.util.concurrent.atomic.AtomicReference<>();
             // 1) Upstream defaults (no extractor-args)
-            VideoInfo info = tryFetch(url, null);
+            VideoInfo info = tryFetch(url, null, callError);
             if (info == null) {
                 // 2) Legacy pinned clients
-                info = tryFetch(url, LEGACY_EXTRACTOR_ARGS);
-                lastError = lastAttemptError;
+                info = tryFetch(url, LEGACY_EXTRACTOR_ARGS, callError);
             }
             if (info != null) {
                 callback.onSuccess(info);
                 return;
             }
+            Exception lastError = callError.get() != null ? callError.get() : lastAttemptError;
             Log.w(TAG, "Initial fetch failed, checking yt-dlp update: "
                     + (lastError != null ? lastError.getMessage() : "unknown"));
             try {
-                YoutubeDL.getInstance().updateYoutubeDL(context.getApplicationContext(), YoutubeDL.UpdateChannel._STABLE);
+                safeUpdateYoutubeDL(context);
                 // 3) After update: defaults again
-                VideoInfo retryInfo = tryFetch(url, null);
+                VideoInfo retryInfo = tryFetch(url, null, callError);
                 if (retryInfo != null) {
                     callback.onSuccess(retryInfo);
                     return;
@@ -432,18 +464,17 @@ public class DownloaderEngine {
             } catch (Throwable t) {
                 Log.e(TAG, "Error fetching video info after update: " + t.getMessage(), t);
             }
-            callback.onError(lastError != null ? lastError : new Exception("Failed to fetch media info"));
+            Exception finalErr = callError.get() != null ? callError.get() : lastError;
+            callback.onError(finalErr != null ? finalErr : new Exception("Failed to fetch media info"));
         });
     }
 
-    private Exception lastAttemptError = null;
-
-    private VideoInfo tryFetch(String url, String extractorArgs) {
+    private VideoInfo tryFetch(String url, String extractorArgs,
+                               java.util.concurrent.atomic.AtomicReference<Exception> errorOut) {
         try {
             YoutubeDLRequest request = new YoutubeDLRequest(url);
             request.addOption("--no-playlist");
             request.addOption("--no-cache-dir");
-            request.addOption("--no-check-certificates");
             request.addOption("--geo-bypass");
             request.addOption("--ignore-no-formats-error");
             request.addOption("--no-update");
@@ -456,6 +487,9 @@ public class DownloaderEngine {
         } catch (Exception e) {
             Log.w(TAG, "tryFetch failed (extractorArgs=" + extractorArgs + "): " + e.getMessage());
             lastAttemptError = e;
+            if (errorOut != null) {
+                errorOut.set(e);
+            }
             return null;
         }
     }
@@ -513,7 +547,7 @@ public class DownloaderEngine {
                     if (isYouTubeRestriction) {
                         Log.w(TAG, "Encountered YouTube restriction / 403 error. Auto-updating yt-dlp core and retrying download with fallback args...");
                         try {
-                            YoutubeDL.getInstance().updateYoutubeDL(context.getApplicationContext(), YoutubeDL.UpdateChannel._STABLE);
+                            safeUpdateYoutubeDL(context);
 
                             // Rebuild the request in fallback mode: drop the exact
                             // format-id pinning and any pinned extractor clients so
@@ -559,12 +593,30 @@ public class DownloaderEngine {
     }
 
     public void cancelDownload(String processId, File outputDir) {
+        Long startedAt = null;
         if (processId != null) {
+            startedAt = ACTIVE_DOWNLOAD_STARTS.remove(processId);
             try {
                 YoutubeDL.getInstance().destroyProcessById(processId);
             } catch (Exception e) {
                 Log.w(TAG, "Error destroying download process: " + e.getMessage());
             }
+        }
+        // Only remove leftover .part/.ytdl files from outputDir when no other download is running,
+        // or when the file's mtime matches this cancelled task window and no sibling active download started around then.
+        if (outputDir != null && outputDir.exists() && ACTIVE_DOWNLOAD_STARTS.isEmpty()) {
+            final long cutoff = startedAt != null ? (startedAt - 2000L) : (System.currentTimeMillis() - 60_000L);
+            try {
+                File[] partials = outputDir.listFiles((dir, name) ->
+                        (name.endsWith(".part") || name.endsWith(".ytdl")) && dir != null);
+                if (partials != null) {
+                    for (File p : partials) {
+                        if (p.lastModified() >= cutoff) {
+                            p.delete();
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
         }
     }
 

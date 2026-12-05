@@ -90,6 +90,9 @@ public final class WinterModeHelper {
 
         @Override
         public void onResume(@NonNull LifecycleOwner owner) {
+            if (snowfallView != null) {
+                snowfallView.setHostPaused(false);
+            }
             syncOverlayState(false);
         }
 
@@ -97,6 +100,7 @@ public final class WinterModeHelper {
         public void onPause(@NonNull LifecycleOwner owner) {
             if (snowfallView != null) {
                 snowfallView.removeCallbacks(refreshObstaclesTask);
+                snowfallView.setHostPaused(true);
             }
         }
 
@@ -224,21 +228,26 @@ public final class WinterModeHelper {
 
         private void attachScrollHooksRecursively(View view) {
             if (view == null || view == snowfallView) return;
-            if (view instanceof NestedScrollView) {
-                ((NestedScrollView) view).setOnScrollChangeListener(
-                        (NestedScrollView.OnScrollChangeListener) (v, scrollX, scrollY, oldX, oldY) ->
-                                onScrollDelta(scrollY - oldY));
-            } else if (view instanceof ScrollView) {
-                final int[] prevY = new int[]{view.getScrollY()};
-                view.getViewTreeObserver().addOnScrollChangedListener(() -> {
-                    int cur = view.getScrollY();
-                    int dy = cur - prevY[0];
-                    if (Math.abs(dy) > 1) {
-                        prevY[0] = cur;
-                        onScrollDelta(dy);
-                    }
-                });
-            } else if (view instanceof RecyclerView) {
+            if ((view instanceof NestedScrollView || view instanceof ScrollView)
+                    && !Boolean.TRUE.equals(view.getTag(R.id.tag_snow_scroll_hooked))) {
+                view.setTag(R.id.tag_snow_scroll_hooked, Boolean.TRUE);
+                view.setTag(R.id.tag_snow_prev_scroll_y, view.getScrollY());
+                ViewTreeObserver vto = view.getViewTreeObserver();
+                if (vto.isAlive()) {
+                    vto.addOnScrollChangedListener(() -> {
+                        int cur = view.getScrollY();
+                        Object prevObj = view.getTag(R.id.tag_snow_prev_scroll_y);
+                        int prev = (prevObj instanceof Integer) ? (Integer) prevObj : cur;
+                        int dy = cur - prev;
+                        if (Math.abs(dy) > 1) {
+                            view.setTag(R.id.tag_snow_prev_scroll_y, cur);
+                            onScrollDelta(dy);
+                        }
+                    });
+                }
+            } else if (view instanceof RecyclerView
+                    && !Boolean.TRUE.equals(view.getTag(R.id.tag_snow_scroll_hooked))) {
+                view.setTag(R.id.tag_snow_scroll_hooked, Boolean.TRUE);
                 ((RecyclerView) view).addOnScrollListener(new RecyclerView.OnScrollListener() {
                     @Override
                     public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
@@ -248,7 +257,7 @@ public final class WinterModeHelper {
                     }
                 });
             }
-            if (view instanceof ViewGroup) {
+            if (view instanceof ViewGroup && !(view instanceof RecyclerView)) {
                 ViewGroup vg = (ViewGroup) view;
                 for (int i = 0; i < vg.getChildCount(); i++) {
                     attachScrollHooksRecursively(vg.getChildAt(i));

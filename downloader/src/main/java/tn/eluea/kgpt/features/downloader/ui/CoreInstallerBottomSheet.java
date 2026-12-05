@@ -60,9 +60,9 @@ public class CoreInstallerBottomSheet {
 
     // Fast CDN fallback mirrors for chunked download
     private static final String[] CDN_MIRRORS = new String[]{
-            "https://cdn.jsdelivr.net/gh/Eluea/KGPTv4.0.8-downloader-core/core_bundles/",
-            "https://fastly.jsdelivr.net/gh/Eluea/KGPTv4.0.8-downloader-core/core_bundles/",
-            "https://gcore.jsdelivr.net/gh/Eluea/KGPTv4.0.8-downloader-core/core_bundles/",
+            "https://cdn.jsdelivr.net/gh/Eluea/KGPT@v4.0.8-downloader-core/core_bundles/",
+            "https://fastly.jsdelivr.net/gh/Eluea/KGPT@v4.0.8-downloader-core/core_bundles/",
+            "https://gcore.jsdelivr.net/gh/Eluea/KGPT@v4.0.8-downloader-core/core_bundles/",
             "https://raw.githubusercontent.com/Eluea/KGPT/main/core_bundles/"
     };
 
@@ -73,7 +73,12 @@ public class CoreInstallerBottomSheet {
     private final Context context;
     private final OnInstallCompleteListener listener;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final ExecutorService executor = Executors.newCachedThreadPool();
+    private final ExecutorService executor = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "KGPT_CoreInstallerWorker");
+        t.setDaemon(true);
+        return t;
+    });
+    private volatile ExecutorService activeChunkPool = null;
 
     private FloatingBottomSheet dialog;
     private ViewGroup rootContainer;
@@ -118,6 +123,10 @@ public class CoreInstallerBottomSheet {
             isCancelled = true;
             if (lottieProgress != null) {
                 lottieProgress.cancelAnimation();
+            }
+            ExecutorService pool = activeChunkPool;
+            if (pool != null) {
+                pool.shutdownNow();
             }
             executor.shutdownNow();
             if (onDismissListener != null) {
@@ -196,6 +205,11 @@ public class CoreInstallerBottomSheet {
         if (btnAbortDownload != null) {
             btnAbortDownload.setOnClickListener(v -> {
                 isCancelled = true;
+                ExecutorService pool = activeChunkPool;
+                if (pool != null) {
+                    pool.shutdownNow();
+                }
+                executor.shutdownNow();
                 dialog.dismiss();
             });
         }
@@ -268,16 +282,15 @@ public class CoreInstallerBottomSheet {
                 downloadSuccess = true;
             }
 
-            // 1. First check local device storage (Instant setup if present)
+            // 1. First check local device storage (app-private externalFilesDir)
             File localZip = (remoteZip != null) ? null : findLocalBundleZip(abi);
-            if (localZip != null) {
-                // Local bundles get the same zero-trust treatment: verify against
-                // the manifest zip digest when available, otherwise reject.
-                String zipSha = readManifestZipSha(abi);
-                if (zipSha != null) verifySha256(localZip, zipSha);
-                else throw new Exception("Local core bundle rejected: no manifest digest to verify");
-            }
             if (localZip != null && localZip.exists() && localZip.length() > 1024 * 1024) {
+                String zipSha = readManifestZipSha(abi);
+                if (zipSha != null) {
+                    verifySha256(localZip, zipSha);
+                } else {
+                    validateCoreArchiveStructure(localZip);
+                }
                 Log.d(TAG, "Using local bundle zip: " + localZip.getAbsolutePath());
                 copyFile(localZip, finalZip);
                 downloadSuccess = true;
@@ -289,11 +302,13 @@ public class CoreInstallerBottomSheet {
                 try {
                     Log.d(TAG, "Downloading full release bundle: " + releaseUrl);
                     downloadSingleFile(releaseUrl, finalZip);
-                    // Integrity: prefer the pinned manifest digest; if the digest
-                    // source is the network itself this at least pins the
-                    // assembled artifact across retries/mirrors.
+                    if (isCancelled) return;
                     String zipSha = readManifestZipSha(abi);
-                    if (zipSha != null) verifySha256(finalZip, zipSha);
+                    if (zipSha != null) {
+                        verifySha256(finalZip, zipSha);
+                    } else {
+                        validateCoreArchiveStructure(finalZip);
+                    }
                     downloadSuccess = true;
                 } catch (Exception e) {
                     Log.w(TAG, "Release download failed (" + e.getMessage() + "), falling back to chunked CDN...");
@@ -352,12 +367,8 @@ public class CoreInstallerBottomSheet {
             // Initialize the engine
             DownloaderEngine.getInstance().init(context);
 
-            // Asynchronously update yt-dlp to latest release in background
-            new Thread(() -> {
-                try {
-                    com.yausername.youtubedl_android.YoutubeDL.getInstance().updateYoutubeDL(context.getApplicationContext(), com.yausername.youtubedl_android.YoutubeDL.UpdateChannel._STABLE);
-                } catch (Throwable ignored) {}
-            }).start();
+            // Asynchronously update yt-dlp via synchronized engine helper
+            DownloaderEngine.getInstance().updateYoutubeDLAsync(context);
 
             mainHandler.post(() -> {
                 if (isCancelled) return;
@@ -434,57 +445,70 @@ public class CoreInstallerBottomSheet {
         AtomicLong bytesDownloaded = new AtomicLong(0);
 
         int workerCount = Math.min(4, chunks.size());
-        ExecutorService chunkPool = Executors.newFixedThreadPool(workerCount);
+        ExecutorService chunkPool = Executors.newFixedThreadPool(workerCount, r -> {
+            Thread t = new Thread(r, "KGPT_CoreChunk");
+            t.setDaemon(true);
+            return t;
+        });
+        activeChunkPool = chunkPool;
         CountDownLatch latch = new CountDownLatch(chunks.size());
         boolean[] downloadFailed = new boolean[]{false};
         String[] failureReason = new String[]{null};
 
-        for (ChunkInfo chunk : chunks) {
-            chunkPool.execute(() -> {
-                if (isCancelled || downloadFailed[0]) {
-                    latch.countDown();
-                    return;
-                }
-                try {
-                    File targetChunkFile = new File(chunksDir, chunk.name);
-
-                    // Resume check — still integrity-verified
-                    if (targetChunkFile.exists() && targetChunkFile.length() == chunk.size) {
-                        verifySha256(targetChunkFile, chunk.sha256);
-                        bytesDownloaded.addAndGet(chunk.size);
-                        mainHandler.post(() -> updateProgressUi(bytesDownloaded.get(), totalSize));
+        try {
+            for (ChunkInfo chunk : chunks) {
+                chunkPool.execute(() -> {
+                    if (isCancelled || downloadFailed[0] || Thread.currentThread().isInterrupted()) {
                         latch.countDown();
                         return;
                     }
+                    try {
+                        File targetChunkFile = new File(chunksDir, chunk.name);
 
-                    // Local check
-                    if (localDeviceDir != null) {
-                        File localChunk = new File(localDeviceDir, chunk.name);
-                        if (localChunk.exists() && localChunk.length() == chunk.size) {
-                            copyFile(localChunk, targetChunkFile);
+                        // Resume check — still integrity-verified
+                        if (targetChunkFile.exists() && targetChunkFile.length() == chunk.size) {
                             verifySha256(targetChunkFile, chunk.sha256);
                             bytesDownloaded.addAndGet(chunk.size);
                             mainHandler.post(() -> updateProgressUi(bytesDownloaded.get(), totalSize));
                             latch.countDown();
                             return;
                         }
+
+                        // Local check
+                        if (localDeviceDir != null) {
+                            File localChunk = new File(localDeviceDir, chunk.name);
+                            if (localChunk.exists() && localChunk.length() == chunk.size) {
+                                copyFile(localChunk, targetChunkFile);
+                                verifySha256(targetChunkFile, chunk.sha256);
+                                bytesDownloaded.addAndGet(chunk.size);
+                                mainHandler.post(() -> updateProgressUi(bytesDownloaded.get(), totalSize));
+                                latch.countDown();
+                                return;
+                            }
+                        }
+
+                        // Download chunk with CDN mirror fallback, then ENFORCE digest
+                        downloadChunkWithMirrorFallback(abi, chunk, targetChunkFile, bytesDownloaded, totalSize);
+                        if (isCancelled) {
+                            latch.countDown();
+                            return;
+                        }
+                        verifySha256(targetChunkFile, chunk.sha256);
+                        latch.countDown();
+                    } catch (Exception e) {
+                        Log.e(TAG, "Failed downloading chunk " + chunk.name + ": " + e.getMessage(), e);
+                        downloadFailed[0] = true;
+                        failureReason[0] = e.getMessage();
+                        latch.countDown();
                     }
+                });
+            }
 
-                    // Download chunk with CDN mirror fallback, then ENFORCE digest
-                    downloadChunkWithMirrorFallback(abi, chunk, targetChunkFile, bytesDownloaded, totalSize);
-                    verifySha256(targetChunkFile, chunk.sha256);
-                    latch.countDown();
-                } catch (Exception e) {
-                    Log.e(TAG, "Failed downloading chunk " + chunk.name + ": " + e.getMessage(), e);
-                    downloadFailed[0] = true;
-                    failureReason[0] = e.getMessage();
-                    latch.countDown();
-                }
-            });
+            latch.await();
+        } finally {
+            chunkPool.shutdownNow();
+            activeChunkPool = null;
         }
-
-        latch.await();
-        chunkPool.shutdown();
 
         if (isCancelled) return;
         if (downloadFailed[0]) {
@@ -493,6 +517,26 @@ public class CoreInstallerBottomSheet {
 
         assembleChunks(chunks, chunksDir, finalZip);
         deleteDirectory(chunksDir);
+    }
+
+    private void validateCoreArchiveStructure(File zipFile) throws Exception {
+        if (zipFile == null || !zipFile.exists() || zipFile.length() < 1024 * 1024) {
+            throw new Exception("Core archive is missing or incomplete");
+        }
+        boolean hasPython = false;
+        boolean hasFfmpeg = false;
+        try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(zipFile)) {
+            java.util.Enumeration<? extends ZipEntry> entries = zf.entries();
+            while (entries.hasMoreElements()) {
+                String name = entries.nextElement().getName();
+                if (name.endsWith("libpython.zip.so")) hasPython = true;
+                if (name.endsWith("libffmpeg.zip.so")) hasFfmpeg = true;
+                if (hasPython && hasFfmpeg) return;
+            }
+        }
+        if (!hasPython || !hasFfmpeg) {
+            throw new Exception("Core archive is missing required runtime libraries");
+        }
     }
 
     private void downloadChunkWithMirrorFallback(String abi, ChunkInfo chunk, File targetChunkFile, AtomicLong totalDownloaded, long totalSize) throws Exception {

@@ -37,9 +37,27 @@ public class MediaDownloadService extends Service {
     public static final String EXTRA_MEDIA_TITLE = "extra_media_title";
 
     private NotificationManager notificationManager;
-    private DownloadOptions currentOptions;
-    private String currentProcessId = null;
-    private File currentOutputDir = null;
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private static final class ActiveTask {
+        final String processId;
+        final DownloadOptions options;
+        final String mediaTitle;
+        final File outputDir;
+
+        ActiveTask(String processId, DownloadOptions options, String mediaTitle, File outputDir) {
+            this.processId = processId;
+            this.options = options;
+            this.mediaTitle = mediaTitle;
+            this.outputDir = outputDir;
+        }
+    }
+
+    private final java.util.concurrent.ConcurrentHashMap<String, ActiveTask> activeTasks =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicInteger notificationSeq =
+            new java.util.concurrent.atomic.AtomicInteger(4100);
+    private volatile String latestProcessId = null;
 
     public static void startDownload(Context context, DownloadOptions options, String mediaTitle) {
         Intent intent = new Intent(context, MediaDownloadService.class);
@@ -86,10 +104,23 @@ public class MediaDownloadService extends Service {
         void onError(String processId, Exception e);
     }
 
-    private static DownloadEventListener activeEventListener;
+    private static java.lang.ref.WeakReference<DownloadEventListener> activeEventListenerRef =
+            new java.lang.ref.WeakReference<>(null);
 
-    public static void setDownloadEventListener(DownloadEventListener listener) {
-        activeEventListener = listener;
+    public static void setDownloadEventListener(@Nullable DownloadEventListener listener) {
+        activeEventListenerRef = new java.lang.ref.WeakReference<>(listener);
+    }
+
+    public static void clearDownloadEventListener(@Nullable DownloadEventListener listener) {
+        DownloadEventListener cur = activeEventListenerRef.get();
+        if (listener == null || cur == listener) {
+            activeEventListenerRef = new java.lang.ref.WeakReference<>(null);
+        }
+    }
+
+    @Nullable
+    private static DownloadEventListener getActiveEventListener() {
+        return activeEventListenerRef.get();
     }
 
     public static void cancelDownload(Context context) {
@@ -104,7 +135,7 @@ public class MediaDownloadService extends Service {
 
         String action = intent.getAction();
         if (ACTION_CANCEL_DOWNLOAD.equals(action)) {
-            cancelActiveDownload();
+            cancelActiveDownload(intent.getStringExtra("process_id"));
             return START_NOT_STICKY;
         }
 
@@ -114,39 +145,67 @@ public class MediaDownloadService extends Service {
             if (title == null) title = "وسائط KGPT";
 
             if (options != null) {
-                currentProcessId = options.getProcessId() != null ? options.getProcessId() : "dl_" + System.currentTimeMillis();
-                options.setProcessId(currentProcessId);
+                String processId = options.getProcessId() != null
+                        ? options.getProcessId()
+                        : ("dl_" + System.currentTimeMillis() + "_" + notificationSeq.incrementAndGet());
+                options.setProcessId(processId);
                 String platform = MediaUtils.getPlatformName(options.getUrl());
-                currentOutputDir = options.getCustomDownloadDir() != null
+                File outputDir = options.getCustomDownloadDir() != null
                         ? options.getCustomDownloadDir()
                         : DownloaderPrefs.getTargetDownloadDirectory(this, options.isAudio(), options.getUploader(), platform);
 
+                ActiveTask task = new ActiveTask(processId, options, title, outputDir);
+                activeTasks.put(processId, task);
+                latestProcessId = processId;
+
                 startForeground(NOTIFICATION_ID, buildProgressNotification(title, 0, "جاري بدء التنزيل..."));
-                executeDownloadTask(options, title);
+                executeDownloadTask(task);
             }
         }
         return START_NOT_STICKY;
     }
 
-    private void cancelActiveDownload() {
-        Log.d(TAG, "Cancelling active download process: " + currentProcessId);
-        DownloaderEngine.getInstance().cancelDownload(currentProcessId, currentOutputDir);
-        if (notificationManager != null) {
-            notificationManager.cancel(NOTIFICATION_ID);
+    private void cancelActiveDownload(@Nullable String requestedProcessId) {
+        java.util.List<ActiveTask> toCancel = new java.util.ArrayList<>();
+        if (requestedProcessId != null && activeTasks.containsKey(requestedProcessId)) {
+            ActiveTask removed = activeTasks.remove(requestedProcessId);
+            if (removed != null) toCancel.add(removed);
+        } else {
+            toCancel.addAll(activeTasks.values());
+            activeTasks.clear();
         }
-        if (activeEventListener != null) {
-            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                if (activeEventListener != null) {
-                    activeEventListener.onError(currentProcessId, new Exception("Download cancelled"));
-                }
-            });
+
+        for (ActiveTask task : toCancel) {
+            Log.d(TAG, "Cancelling active download process: " + task.processId);
+            DownloaderEngine.getInstance().cancelDownload(task.processId, task.outputDir);
+            DownloadEventListener listener = getActiveEventListener();
+            if (listener != null) {
+                mainHandler.post(() -> {
+                    DownloadEventListener l = getActiveEventListener();
+                    if (l != null) {
+                        l.onError(task.processId, new Exception("Download cancelled"));
+                    }
+                });
+            }
         }
-        stopForeground(true);
-        stopSelf();
+
+        stopServiceIfIdle();
     }
 
-    private void executeDownloadTask(DownloadOptions options, String mediaTitle) {
-        this.currentOptions = options;
+    private void stopServiceIfIdle() {
+        if (activeTasks.isEmpty()) {
+            if (notificationManager != null) {
+                notificationManager.cancel(NOTIFICATION_ID);
+            }
+            stopForeground(true);
+            stopSelf();
+        }
+    }
+
+    private void executeDownloadTask(ActiveTask task) {
+        final DownloadOptions options = task.options;
+        final String processId = task.processId;
+        final String mediaTitle = task.mediaTitle;
         DownloaderEngine.getInstance().executeDownload(
                 this,
                 options,
@@ -155,21 +214,26 @@ public class MediaDownloadService extends Service {
 
                     @Override
                     public void onProgressUpdate(float progress, long etaInSeconds, String line) {
+                        if (!activeTasks.containsKey(processId)) return;
                         long now = System.currentTimeMillis();
                         if (now - lastUpdate > 300) { // Fast smooth updates
                             lastUpdate = now;
                             String etaStr = etaInSeconds > 0 ? " • متبقي: " + MediaUtils.formatDuration(etaInSeconds) : "";
                             String stats = String.format(java.util.Locale.US, "%.1f%%%s", progress, etaStr);
-                            notificationManager.notify(
-                                    NOTIFICATION_ID,
-                                    buildProgressNotification(mediaTitle, (int) progress, stats)
-                            );
+                            if (notificationManager != null && processId.equals(latestProcessId)) {
+                                notificationManager.notify(
+                                        NOTIFICATION_ID,
+                                        buildProgressNotification(mediaTitle, (int) progress, stats)
+                                );
+                            }
                         }
 
-                        if (activeEventListener != null) {
-                            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                                if (activeEventListener != null) {
-                                    activeEventListener.onProgress(currentProcessId, progress, etaInSeconds, line);
+                        DownloadEventListener listener = getActiveEventListener();
+                        if (listener != null) {
+                            mainHandler.post(() -> {
+                                DownloadEventListener l = getActiveEventListener();
+                                if (l != null) {
+                                    l.onProgress(processId, progress, etaInSeconds, line);
                                 }
                             });
                         }
@@ -177,37 +241,38 @@ public class MediaDownloadService extends Service {
 
                     @Override
                     public void onComplete(File downloadedFile) {
-                        Uri safUri = maybeCopyToSafTree(downloadedFile);
+                        activeTasks.remove(processId);
+                        Uri safUri = maybeCopyToSafTree(options, downloadedFile);
                         Uri openUri = resolveOpenUri(MediaDownloadService.this, downloadedFile, safUri);
                         String fileName = downloadedFile != null ? downloadedFile.getName() : null;
                         showCompleteNotification(mediaTitle, openUri, fileName);
-                        if (activeEventListener != null) {
-                            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                                if (activeEventListener != null) {
-                                    activeEventListener.onCompleteWithUri(currentProcessId, downloadedFile, openUri);
+                        DownloadEventListener listener = getActiveEventListener();
+                        if (listener != null) {
+                            mainHandler.post(() -> {
+                                DownloadEventListener l = getActiveEventListener();
+                                if (l != null) {
+                                    l.onCompleteWithUri(processId, downloadedFile, openUri);
                                 }
                             });
                         }
-                        stopForeground(true); // remove stuck progress notification
-                        notificationManager.cancel(NOTIFICATION_ID);
-                        stopSelf();
+                        stopServiceIfIdle();
                     }
 
                     @Override
                     public void onError(Exception e) {
+                        activeTasks.remove(processId);
                         Log.e(TAG, "Download error in service", e);
-                        notificationManager.cancel(NOTIFICATION_ID);
                         showErrorNotification(mediaTitle, e.getMessage());
-                        if (activeEventListener != null) {
-                            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                                if (activeEventListener != null) {
-                                    activeEventListener.onError(currentProcessId, e);
+                        DownloadEventListener listener = getActiveEventListener();
+                        if (listener != null) {
+                            mainHandler.post(() -> {
+                                DownloadEventListener l = getActiveEventListener();
+                                if (l != null) {
+                                    l.onError(processId, e);
                                 }
                             });
                         }
-                        stopForeground(true);
-                        notificationManager.cancel(NOTIFICATION_ID);
-                        stopSelf();
+                        stopServiceIfIdle();
                     }
                 }
         );
@@ -220,12 +285,12 @@ public class MediaDownloadService extends Service {
      * returning the created content:// Uri when moved cleanly.
      */
     @Nullable
-    private Uri maybeCopyToSafTree(File downloadedFile) {
+    private Uri maybeCopyToSafTree(DownloadOptions options, File downloadedFile) {
         try {
-            if (currentOptions == null || downloadedFile == null || !downloadedFile.exists()) {
+            if (options == null || downloadedFile == null || !downloadedFile.exists()) {
                 return null;
             }
-            String treeUriStr = currentOptions.getCustomTreeUri();
+            String treeUriStr = options.getCustomTreeUri();
             if (treeUriStr == null || treeUriStr.isEmpty()) return null;
 
             Uri treeUri = Uri.parse(treeUriStr);
@@ -257,7 +322,9 @@ public class MediaDownloadService extends Service {
             return target;
         } catch (Throwable t) {
             Log.e(TAG, "SAF copy failed, keeping local file", t);
-            Toast.makeText(this, "SAF copy failed: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            final String errDetail = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+            mainHandler.post(() -> Toast.makeText(getApplicationContext(),
+                    "SAF copy failed: " + errDetail, Toast.LENGTH_LONG).show());
             return null;
         }
     }
@@ -377,7 +444,9 @@ public class MediaDownloadService extends Service {
             builder.addAction(R.drawable.ic_check_circle_filled, getString(R.string.btn_open), contentIntent);
         }
 
-        notificationManager.notify((int) System.currentTimeMillis(), builder.build());
+        if (notificationManager != null) {
+            notificationManager.notify(notificationSeq.incrementAndGet(), builder.build());
+        }
     }
 
     private void showErrorNotification(String title, String errorMsg) {
@@ -389,7 +458,9 @@ public class MediaDownloadService extends Service {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build();
 
-        notificationManager.notify((int) System.currentTimeMillis(), notification);
+        if (notificationManager != null) {
+            notificationManager.notify(notificationSeq.incrementAndGet(), notification);
+        }
     }
 
     @Nullable

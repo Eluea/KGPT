@@ -89,8 +89,16 @@ public class ExternalInternetProvider extends AbstractServiceClient implements I
 
         Bundle requestBundle = new Bundle();
         requestBundle.putLong("request_id", reqId);
-        requestBundle.putSerializable("url", url);
-        requestBundle.putSerializable("request_headers", headers);
+        requestBundle.putString("url", url != null ? url.toString() : null);
+        Bundle headersBundle = new Bundle();
+        if (headers != null) {
+            for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null) {
+                    headersBundle.putStringArrayList(entry.getKey(), new ArrayList<>(entry.getValue()));
+                }
+            }
+        }
+        requestBundle.putBundle("request_headers_bundle", headersBundle);
         requestBundle.putString("request_method", requestMethod);
         requestBundle.putString("request_body", body);
 
@@ -135,9 +143,14 @@ public class ExternalInternetProvider extends AbstractServiceClient implements I
         if (irs == null) {
             return;
         }
-        InternetServiceMessageType responseType = (InternetServiceMessageType)
-                message.getSerializable("message_type");
-        if (responseType == null) {
+        String typeName = message.getString("message_type_name");
+        if (typeName == null) {
+            return;
+        }
+        final InternetServiceMessageType responseType;
+        try {
+            responseType = InternetServiceMessageType.valueOf(typeName);
+        } catch (IllegalArgumentException ignored) {
             return;
         }
 

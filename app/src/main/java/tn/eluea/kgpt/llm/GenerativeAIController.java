@@ -60,7 +60,7 @@ public class GenerativeAIController implements ConfigChangeListener {
      * base URL, and API key stored in SPManager/RemotePreferences even if an
      * implicit cross-process broadcast was throttled by Android 13–16.
      */
-    private synchronized void syncLatestConfigFromStore() {
+    public synchronized void syncLatestConfigFromStore() {
         try {
             boolean externalEnabled = true;
             try {
@@ -152,6 +152,9 @@ public class GenerativeAIController implements ConfigChangeListener {
 
     @Override
     public void onLanguageModelFieldChange(LanguageModel model, LanguageModelField field, String value) {
+        if (value == null && field == LanguageModelField.ApiKey) {
+            return;
+        }
         LanguageModelClient client = mModelClient;
         if (client != null && client.getLanguageModel() == model) {
             client.setField(field, value);

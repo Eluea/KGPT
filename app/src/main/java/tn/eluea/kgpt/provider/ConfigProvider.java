@@ -123,24 +123,68 @@ public class ConfigProvider extends ContentProvider {
             }
             mIsDeviceProtected = false;
 
-            // Migrate any activation heartbeat captured during Direct Boot into credential storage
+            // Migrate any entries captured during Direct Boot into credential storage
             try {
                 Context deviceContext = context.createDeviceProtectedStorageContext();
                 SharedPreferences dpPrefs = deviceContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-                String dpHb = dpPrefs.getString("module_activation_heartbeat", null);
-                if (dpHb != null && mPrefs != null) {
-                    String curHb = mPrefs.getString("module_activation_heartbeat", null);
-                    long dpTs = Long.parseLong(dpHb.trim());
-                    long curTs = curHb != null ? Long.parseLong(curHb.trim()) : 0L;
-                    if (dpTs > curTs) {
-                        mPrefs.edit()
-                                .putString("module_activation_heartbeat", dpHb)
-                                .putString("module_activation_process", dpPrefs.getString("module_activation_process", ""))
-                                .commit();
+                java.util.Map<String, ?> dpAll = dpPrefs.getAll();
+                if (dpAll != null && !dpAll.isEmpty() && mPrefs != null) {
+                    SharedPreferences.Editor ceEditor = mPrefs.edit();
+                    SharedPreferences.Editor dpEditor = dpPrefs.edit();
+                    boolean ceModified = false;
+                    boolean dpModified = false;
+
+                    String dpHb = dpPrefs.getString("module_activation_heartbeat", null);
+                    if (dpHb != null) {
+                        try {
+                            String curHb = mPrefs.getString("module_activation_heartbeat", null);
+                            long dpTs = Long.parseLong(dpHb.trim());
+                            long curTs = curHb != null ? Long.parseLong(curHb.trim()) : 0L;
+                            if (dpTs > curTs) {
+                                ceEditor.putString("module_activation_heartbeat", dpHb)
+                                        .putString("module_activation_process",
+                                                dpPrefs.getString("module_activation_process", ""));
+                                ceModified = true;
+                            }
+                        } catch (NumberFormatException ignoredNum) {
+                        }
+                    }
+
+                    for (java.util.Map.Entry<String, ?> entry : dpAll.entrySet()) {
+                        String key = entry.getKey();
+                        Object val = entry.getValue();
+                        if (key == null || val == null
+                                || "module_activation_heartbeat".equals(key)
+                                || "module_activation_process".equals(key)) {
+                            continue;
+                        }
+                        if (!mPrefs.contains(key)) {
+                            if (val instanceof String) {
+                                ceEditor.putString(key, (String) val);
+                            } else if (val instanceof Boolean) {
+                                ceEditor.putBoolean(key, (Boolean) val);
+                            } else if (val instanceof Integer) {
+                                ceEditor.putInt(key, (Integer) val);
+                            } else if (val instanceof Long) {
+                                ceEditor.putLong(key, (Long) val);
+                            } else if (val instanceof Float) {
+                                ceEditor.putFloat(key, (Float) val);
+                            }
+                            ceModified = true;
+                        }
+                        dpEditor.remove(key);
+                        dpModified = true;
+                    }
+
+                    if (ceModified) {
+                        ceEditor.commit();
+                    }
+                    if (dpModified) {
+                        dpEditor.commit();
                     }
                 }
             } catch (Exception e) {
-                Log.w(TAG, "Direct Boot heartbeat migration skipped: " + e.getMessage());
+                Log.w(TAG, "Direct Boot migration skipped: " + e.getMessage());
             }
         }
 
@@ -348,8 +392,14 @@ public class ConfigProvider extends ContentProvider {
             String key = uri.getLastPathSegment();
             SharedPreferences prefs = getPrefs();
             if (prefs != null) {
-                prefs.edit().remove(key).commit();
-                getContext().getContentResolver().notifyChange(uri, null);
+                boolean committed = prefs.edit().remove(key).commit();
+                if (committed) {
+                    fixFilePermissions();
+                }
+                if (getContext() != null) {
+                    getContext().getContentResolver().notifyChange(uri, null);
+                    getContext().getContentResolver().notifyChange(CONTENT_URI, null);
+                }
                 return 1;
             }
         }

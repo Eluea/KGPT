@@ -486,7 +486,7 @@ public class AddCustomProviderDialogBox extends DialogBox {
                 Intent result = new Intent(tn.eluea.kgpt.ui.UiInteractor.ACTION_DIALOG_RESULT);
                 result.putExtra(EXTRA_SELECTED_PROVIDER_TYPE, CustomProviderManager.TYPE_CUSTOM);
                 result.putExtra(EXTRA_SELECTED_CUSTOM_PROVIDER_ID, providerToSave.getId());
-                getContext().sendBroadcast(result);
+                tn.eluea.kgpt.ui.UiInteractor.sendDialogResultBroadcast(getContext(), result);
             } catch (Throwable ignored) {}
 
             Toast.makeText(themedContext, R.string.msg_provider_saved, Toast.LENGTH_SHORT).show();

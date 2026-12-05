@@ -35,14 +35,33 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 public class InternetService extends Service {
     private static final String TAG = "LSPosed-Bridge";
     public static final int SEND_REQUEST_WHAT = 2608;
     public static final int REQUEST_RESULT_WHAT = 2609;
 
-    private static final ExecutorService REQUEST_EXECUTOR = Executors.newFixedThreadPool(4);
+    private static final ExecutorService REQUEST_EXECUTOR;
+
+    static {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                4,
+                4,
+                30L,
+                TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(),
+                r -> {
+                    Thread t = new Thread(r, "KGPT_NetService");
+                    t.setDaemon(true);
+                    return t;
+                }
+        );
+        pool.allowCoreThreadTimeOut(true);
+        REQUEST_EXECUTOR = pool;
+    }
 
     private final Handler incomingHandler = new Handler(Looper.getMainLooper(), new Handler.Callback() {
         private void handleMessageAsync(Messenger replyMessenger, Bundle requestBundle, int what) {
@@ -53,18 +72,26 @@ public class InternetService extends Service {
             long requestId = requestBundle.getLong("request_id");
             boolean statusSent = false;
 
+            HttpURLConnection con = null;
             try {
-                URL url = (URL) requestBundle.getSerializable("url");
-                @SuppressWarnings("unchecked")
-                HashMap<String, List<String>> headers = (HashMap<String, List<String>>) requestBundle
-                        .getSerializable("request_headers");
-                String method = requestBundle.getString("request_method");
-                String body = requestBundle.getString("request_body");
-
-                if (url == null) {
+                String urlStr = requestBundle.getString("url");
+                if (urlStr == null || urlStr.trim().isEmpty()) {
                     sendTransportError(replyMessenger, requestId, "Target URL is null");
                     return;
                 }
+                URL url = new URL(urlStr);
+                HashMap<String, List<String>> headers = new HashMap<>();
+                Bundle headersBundle = requestBundle.getBundle("request_headers_bundle");
+                if (headersBundle != null) {
+                    for (String key : headersBundle.keySet()) {
+                        ArrayList<String> vals = headersBundle.getStringArrayList(key);
+                        if (key != null && vals != null) {
+                            headers.put(key, vals);
+                        }
+                    }
+                }
+                String method = requestBundle.getString("request_method");
+                String body = requestBundle.getString("request_body");
 
                 String protocol = url.getProtocol() != null ? url.getProtocol().toLowerCase(Locale.ROOT) : "";
                 if (!"https".equals(protocol) && !"http".equals(protocol)) {
@@ -72,11 +99,11 @@ public class InternetService extends Service {
                     return;
                 }
 
-                HttpURLConnection con = (HttpURLConnection) url.openConnection();
+                con = (HttpURLConnection) url.openConnection();
                 con.setConnectTimeout(20_000);
                 con.setReadTimeout(60_000);
 
-                if (headers != null) {
+                if (!headers.isEmpty()) {
                     applyHeaders(headers, con);
                 }
                 if (method != null) {
@@ -118,6 +145,13 @@ public class InternetService extends Service {
                     try {
                         replyMessenger.send(craftCompleteReply(requestId));
                     } catch (RemoteException ignored) {
+                    }
+                }
+            } finally {
+                if (con != null) {
+                    try {
+                        con.disconnect();
+                    } catch (Throwable ignored) {
                     }
                 }
             }
@@ -165,7 +199,7 @@ public class InternetService extends Service {
         Message reply = Message.obtain(null, REQUEST_RESULT_WHAT);
         Bundle data = new Bundle();
         data.putLong("request_id", requestId);
-        data.putSerializable("message_type", type);
+        data.putString("message_type_name", type.name());
         reply.setData(data);
         return reply;
     }

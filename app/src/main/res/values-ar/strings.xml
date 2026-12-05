@@ -3,8 +3,10 @@
     <string name="app_name">KGPT</string>
     <string name="module_active">الوحدة نشطة</string>
     <string name="module_inactive">الوحدة غير نشطة</string>
+    <string name="module_scope_missing">الكيبورد خارج النطاق</string>
     <string name="module_active_desc">KGPT يعمل</string>
     <string name="module_inactive_desc">يرجى التفعيل من مدير LSPosed</string>
+    <string name="module_scope_missing_desc">الوحدة مفعلة — أضف تطبيق الكيبورد إلى نطاق LSPosed</string>
     <string name="quick_actions">إجراءات سريعة</string>
     <string name="ai_invocation">طرق الاستدعاء</string>
     <string name="how_to_use">دليل الاستخدام</string>
@@ -449,6 +451,10 @@
     <string name="changelog_4_2_3_item1">إصلاح خلل تداخل الأنيميشن والمحتوى في نافذة الدونلودر أثناء التثبيت</string>
     <string name="changelog_4_2_3_item2">توحيد الانتقالات السلسة في جميع النوافذ العائمة التابعة للدونلودر</string>
     <string name="changelog_4_2_3_item3">تحسينات عامة في الاستقرار وتناسق الواجهة</string>
+    <string name="changelog_4_2_4_item1">إصلاح ثبات مفاتيح الـ API، ودقة حالة تفعيل الوحدة في LSPosed، ومقارنة التحديثات</string>
+    <string name="changelog_4_2_4_item2">إصلاح مرآة الدونلودر، ورموز أمان الـ IPC، وتصدير سجلات الجذر، وترميز اللغة الإسبانية</string>
+    <string name="changelog_4_2_4_item3">تحسين كاش تدرجات الـ GPU، وإيقاف التأثيرات عند إخفاء الواجهة، وتباين الوضع الليلي</string>
+    <string name="changelog_4_2_4_item4">تحسين إغلاق اتصالات الشبكة، وإدارة ذاكرة وصور الرؤية البصرية، وتوسيع اختبارات التحقق</string>
     <string name="hint_search_language">بحث عن لغة...</string>
     <string name="new_command_title">أمر جديد</string>
     <string name="error_prefix_empty">لا يمكن أن تكون البادئة فارغة</string>
@@ -880,6 +886,7 @@
     <string name="vision_action_share">مشاركة</string>
     <string name="vision_action_delete">حذف</string>
     <string name="vision_action_clear_all">حذف الكل</string>
+    <string name="vision_clear_all_confirm">هل تريد حذف جميع الصور المحفوظة من المعرض؟</string>
     <string name="vision_toast_pinned">تم نسخ الصورة إلى الحافظة ✓</string>
     <string name="vision_toast_capturing">جارٍ التقاط الشاشة بصمت…</string>
     <string name="vision_toast_generating_img">جارٍ توليد الصورة بالذكاء الاصطناعي…</string>
@@ -887,4 +894,12 @@
     <string name="vision_err_root_denied">فشل الالتقاط الصامت: يرجى منح صلاحية الروت لتطبيق KGPT</string>
     <string name="vision_quick_quality_label">الدقة السريعة:</string>
     <string name="settings_dialog_vision_quick">معرض ودقة رؤية الكيبورد</string>
+    <string name="time_never">أبداً</string>
+    <string name="time_just_now">الآن</string>
+    <string name="time_days_ago_fmt">منذ %1$d أيام</string>
+    <string name="time_day_ago_fmt">منذ %1$d يوم</string>
+    <string name="time_hours_ago_fmt">منذ %1$d ساعات</string>
+    <string name="time_hour_ago_fmt">منذ %1$d ساعة</string>
+    <string name="time_minutes_ago_fmt">منذ %1$d دقائق</string>
+    <string name="time_minute_ago_fmt">منذ %1$d دقيقة</string>
 </resources>

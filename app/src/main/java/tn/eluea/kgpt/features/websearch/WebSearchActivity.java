@@ -1100,9 +1100,8 @@ public class WebSearchActivity extends AppCompatActivity {
             // Stop loading
             webView.stopLoading();
 
-            // Clear WebView
+            // Clear transient WebView navigation history without wiping the app-wide Chromium HTTP cache
             webView.clearHistory();
-            webView.clearCache(true);
             webView.loadUrl("about:blank");
 
             // Remove from parent before destroying

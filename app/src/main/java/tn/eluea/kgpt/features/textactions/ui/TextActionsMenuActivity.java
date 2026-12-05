@@ -323,9 +323,9 @@ public class TextActionsMenuActivity extends AppCompatActivity
         SimpleAIController aiController = new SimpleAIController();
         aiController.addListener(this);
 
-        new Thread(() -> {
+        tn.eluea.kgpt.util.AppExecutors.io().execute(() -> {
             aiController.generateResponse(prompt, systemMessage);
-        }).start();
+        });
     }
 
     private void processCustomAction(tn.eluea.kgpt.features.textactions.domain.CustomTextAction action) {
@@ -343,9 +343,9 @@ public class TextActionsMenuActivity extends AppCompatActivity
         SimpleAIController aiController = new SimpleAIController();
         aiController.addListener(this);
 
-        new Thread(() -> {
+        tn.eluea.kgpt.util.AppExecutors.io().execute(() -> {
             aiController.generateResponse(prompt, systemMessage);
-        }).start();
+        });
     }
 
     /**
@@ -376,6 +376,10 @@ public class TextActionsMenuActivity extends AppCompatActivity
                 intent.putExtra("target_package", target);
                 intent.setPackage(target);
             }
+            String menuToken = getIntent() != null ? getIntent().getStringExtra("menu_token") : null;
+            if (menuToken != null) {
+                intent.putExtra("menu_token", menuToken);
+            }
             finish();
             overridePendingTransition(0, 0);
             sendBroadcast(intent);
@@ -404,6 +408,7 @@ public class TextActionsMenuActivity extends AppCompatActivity
     @Override
     public void onAIError(Throwable t) {
         mainHandler.post(() -> {
+            if (isFinishing() || isDestroyed()) return;
             String detail = (t != null && t.getMessage() != null && !t.getMessage().trim().isEmpty())
                     ? t.getMessage()
                     : getString(R.string.unknown_error);
@@ -416,7 +421,10 @@ public class TextActionsMenuActivity extends AppCompatActivity
     @Override
     public void onAIComplete() {
         currentResult = responseBuilder.toString();
-        mainHandler.post(() -> uiComposer.showResult(currentResult, isReadonly));
+        mainHandler.post(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            uiComposer.showResult(currentResult, isReadonly);
+        });
     }
 
     // --- Lifecycle & System ---
@@ -452,6 +460,10 @@ public class TextActionsMenuActivity extends AppCompatActivity
                 if (target != null && !target.isEmpty()) {
                     dismissIntent.putExtra("target_package", target);
                     dismissIntent.setPackage(target);
+                }
+                String menuToken = getIntent() != null ? getIntent().getStringExtra("menu_token") : null;
+                if (menuToken != null) {
+                    dismissIntent.putExtra("menu_token", menuToken);
                 }
                 sendBroadcast(dismissIntent);
             } catch (Exception e) {

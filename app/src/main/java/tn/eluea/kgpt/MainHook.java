@@ -44,6 +44,8 @@ public class MainHook extends XposedModule {
     private static Context applicationContext = null;
     private static final AtomicBoolean systemServerHooked = new AtomicBoolean(false);
     private static volatile ClassLoader cachedDownloaderSplitLoader = null;
+    private static volatile String cachedDownloaderSplitPath = null;
+    private static volatile long cachedDownloaderSplitLastModified = -1L;
 
     private KGPTBrain brain;
     private HookManager hookManager;
@@ -185,12 +187,19 @@ public class MainHook extends XposedModule {
 
     private ClassLoader getDownloaderSplitClassLoader() {
         ClassLoader cached = cachedDownloaderSplitLoader;
-        if (cached != null) {
-            return cached;
+        String prevPath = cachedDownloaderSplitPath;
+        if (cached != null && prevPath != null) {
+            File prevFile = new File(prevPath);
+            if (prevFile.exists() && prevFile.lastModified() == cachedDownloaderSplitLastModified) {
+                return cached;
+            }
         }
         try {
             ApplicationInfo moduleInfo = getModuleApplicationInfo();
             if (moduleInfo == null || moduleInfo.splitSourceDirs == null) {
+                cachedDownloaderSplitLoader = null;
+                cachedDownloaderSplitPath = null;
+                cachedDownloaderSplitLastModified = -1L;
                 return null;
             }
             String splitApk = null;
@@ -201,7 +210,14 @@ public class MainHook extends XposedModule {
                 }
             }
             if (splitApk == null) {
+                cachedDownloaderSplitLoader = null;
+                cachedDownloaderSplitPath = null;
+                cachedDownloaderSplitLastModified = -1L;
                 return null;
+            }
+            long currentMod = new File(splitApk).lastModified();
+            if (cached != null && splitApk.equals(prevPath) && currentMod == cachedDownloaderSplitLastModified) {
+                return cached;
             }
             StringBuilder libPathBuilder = new StringBuilder();
             if (moduleInfo.nativeLibraryDir != null) {
@@ -216,6 +232,8 @@ public class MainHook extends XposedModule {
             }
             cached = new PathClassLoader(splitApk, libPathBuilder.toString(), MainHook.class.getClassLoader());
             cachedDownloaderSplitLoader = cached;
+            cachedDownloaderSplitPath = splitApk;
+            cachedDownloaderSplitLastModified = currentMod;
             return cached;
         } catch (Throwable t) {
             MainHook.log("Failed to resolve downloader split ClassLoader: " + t.getMessage());
@@ -271,6 +289,10 @@ public class MainHook extends XposedModule {
                         pong.setPackage(BuildConfig.APPLICATION_ID);
                         pong.putExtra("pkg", ctx.getPackageName());
                         pong.putExtra("ts", System.currentTimeMillis());
+                        String nonce = intent.getStringExtra("nonce");
+                        if (nonce != null) {
+                            pong.putExtra("nonce", nonce);
+                        }
                         pong.addFlags(android.content.Intent.FLAG_RECEIVER_FOREGROUND);
                         ctx.sendBroadcast(pong);
                     } catch (Throwable t) {

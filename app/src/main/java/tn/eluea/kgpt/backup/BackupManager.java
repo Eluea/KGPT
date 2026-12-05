@@ -217,10 +217,9 @@ public class BackupManager {
             backup.put(KEY_TEXT_ACTIONS_SHOW_LABELS, configClient.getBoolean("text_actions_show_labels", true));
 
             JSONObject actionPrompts = new JSONObject();
-            SharedPreferences mainPrefs = context.getSharedPreferences("keyboard_gpt", Context.MODE_PRIVATE);
             for (TextAction action : TextAction.values()) {
                 String key = "text_action_prompt_" + action.name();
-                String prompt = mainPrefs.getString(key, null);
+                String prompt = configClient.getString(key, null);
                 if (prompt != null)
                     actionPrompts.put(action.name(), prompt);
             }
@@ -520,14 +519,11 @@ public class BackupManager {
                 }
                 if (backup.has(KEY_TEXT_ACTION_PROMPTS)) {
                     JSONObject prompts = backup.getJSONObject(KEY_TEXT_ACTION_PROMPTS);
-                    SharedPreferences mainPrefs = context.getSharedPreferences("keyboard_gpt", Context.MODE_PRIVATE);
-                    SharedPreferences.Editor editor = mainPrefs.edit();
                     Iterator<String> keys = prompts.keys();
                     while (keys.hasNext()) {
                         String actionName = keys.next();
-                        editor.putString("text_action_prompt_" + actionName, prompts.getString(actionName));
+                        configClient.putString("text_action_prompt_" + actionName, prompts.getString(actionName));
                     }
-                    editor.apply();
                     restored = true;
                 }
                 if (backup.has(KEY_CUSTOM_TEXT_ACTIONS)) {
@@ -593,6 +589,10 @@ public class BackupManager {
             e.printStackTrace();
         }
         return null;
+    }
+
+    public void destroy() {
+        configClient.destroy();
     }
 
     public static String generateBackupFilename() {
